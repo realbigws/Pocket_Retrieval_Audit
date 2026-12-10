@@ -1,0 +1,63 @@
+{
+ "runs": [
+  {
+   "tag": "v5-head / v5-lib",
+   "n_query": 1273,
+   "db": 12601,
+   "n_correct": 291,
+   "R1": 0.2286,
+   "AUC": 0.8304,
+   "pair_tm07": 0.014,
+   "pair_tm05": 0.021,
+   "pair_tm_hit": 0.024,
+   "druglike_n": 19,
+   "druglike_R1": 0.0341
+  },
+  {
+   "tag": "v5-head / v6-lib",
+   "n_query": 1263,
+   "db": 11934,
+   "n_correct": 286,
+   "R1": 0.2264,
+   "AUC": 0.8317,
+   "pair_tm07": 0.0,
+   "pair_tm05": 0.01,
+   "pair_tm_hit": 0.014,
+   "druglike_n": 19,
+   "druglike_R1": 0.0347
+  },
+  {
+   "tag": "v5-head / v5-lib + mask0.7",
+   "n_query": 1273,
+   "db": 12601,
+   "n_correct": 291,
+   "R1": 0.2286,
+   "AUC": 0.8306,
+   "pair_tm07": 0.0,
+   "pair_tm05": 0.007,
+   "pair_tm_hit": 0.01,
+   "druglike_n": 19,
+   "druglike_R1": 0.0341
+  },
+  {
+   "tag": "v6-head / v6-lib",
+   "n_query": 1263,
+   "db": 11934,
+   "n_correct": 175,
+   "R1": 0.1386,
+   "AUC": 0.7786,
+   "pair_tm07": 0.0,
+   "pair_tm05": 0.029,
+   "pair_tm_hit": 0.04,
+   "druglike_n": 11,
+   "druglike_R1": 0.0201
+  }
+ ],
+ "lost_all": 0,
+ "lost_some": 249,
+ "n_v5_correct": 291,
+ "train_pockets": [
+  12601,
+  11934
+ ]
+}

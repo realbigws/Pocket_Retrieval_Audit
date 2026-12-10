@@ -1,0 +1,9 @@
+mask	scope	removed_pairs	removed_fraction	removed_positives	positive_fraction	affected_queries
+domain+chain	v5	5505	0.000343	623	0.00280	169/1273
+domain+chain	v6	4755	0.000315	443	0.00257	159/1263
+structural tau=0.7	v5 (split)	2307	0.000144	2307	0.01038	376/1273
+structural tau=0.5	v5 (split)	5614	0.000350	5614	0.02525	631/1273
+structural tau=0.7	v5 (crossunit)	2290	0.000143	2290	1.0	376/1268
+structural tau=0.5	v5 (crossunit)	5581	0.000350	5581	1.0	631/1264
+structural tau=0.7	v6	0	0	0	0	0
+structural tau=0.5	v6	238	0.000016	238	0.00138	21/1263

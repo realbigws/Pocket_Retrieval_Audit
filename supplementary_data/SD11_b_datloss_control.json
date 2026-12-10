@@ -1,0 +1,89 @@
+{
+ "s17": [
+  {
+   "tag": "ctrl238_s17",
+   "ckpt": "runs_b_ctrl238_s17/pointnet.pt",
+   "n_query": 1263,
+   "db": 11934,
+   "R1": 0.137,
+   "AUC": 0.7611,
+   "n_correct": 173
+  },
+  {
+   "tag": "v5-train (reference)",
+   "ckpt": "runs_b_geo2/pointnet.pt",
+   "n_query": 1263,
+   "db": 11934,
+   "R1": 0.1544,
+   "AUC": 0.755,
+   "n_correct": 195
+  },
+  {
+   "tag": "v6-train (reference)",
+   "ckpt": "runs_b_geo2v6/pointnet.pt",
+   "n_query": 1263,
+   "db": 11934,
+   "R1": 0.1702,
+   "AUC": 0.7681,
+   "n_correct": 215
+  }
+ ],
+ "s23": [
+  {
+   "tag": "ctrl238_s23",
+   "ckpt": "runs_b_ctrl238_s23/pointnet.pt",
+   "n_query": 1263,
+   "db": 11934,
+   "R1": 0.175,
+   "AUC": 0.7637,
+   "n_correct": 221
+  },
+  {
+   "tag": "v5-train (reference)",
+   "ckpt": "runs_b_geo2/pointnet.pt",
+   "n_query": 1263,
+   "db": 11934,
+   "R1": 0.1544,
+   "AUC": 0.755,
+   "n_correct": 195
+  },
+  {
+   "tag": "v6-train (reference)",
+   "ckpt": "runs_b_geo2v6/pointnet.pt",
+   "n_query": 1263,
+   "db": 11934,
+   "R1": 0.1702,
+   "AUC": 0.7681,
+   "n_correct": 215
+  }
+ ],
+ "s29": [
+  {
+   "tag": "ctrl238_s29",
+   "ckpt": "runs_b_ctrl238_s29/pointnet.pt",
+   "n_query": 1263,
+   "db": 11934,
+   "R1": 0.1631,
+   "AUC": 0.7689,
+   "n_correct": 206
+  },
+  {
+   "tag": "v5-train (reference)",
+   "ckpt": "runs_b_geo2/pointnet.pt",
+   "n_query": 1263,
+   "db": 11934,
+   "R1": 0.1544,
+   "AUC": 0.755,
+   "n_correct": 195
+  },
+  {
+   "tag": "v6-train (reference)",
+   "ckpt": "runs_b_geo2v6/pointnet.pt",
+   "n_query": 1263,
+   "db": 11934,
+   "R1": 0.1702,
+   "AUC": 0.7681,
+   "n_correct": 215
+  }
+ ]
+}

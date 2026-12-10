@@ -1,0 +1,44 @@
+{
+ "domain_split/split_v5.json|17": {
+  "n": 1273,
+  "R1": 0.2286,
+  "AUC": 0.8304,
+  "n_correct": 291,
+  "case_level": 0.1
+ },
+ "domain_split/split_v5.json|23": {
+  "n": 1273,
+  "R1": 0.2255,
+  "AUC": 0.8442,
+  "n_correct": 287,
+  "case_level": 0.066
+ },
+ "domain_split/split_v5.json|29": {
+  "n": 1273,
+  "R1": 0.1862,
+  "AUC": 0.8258,
+  "n_correct": 237,
+  "case_level": 0.156
+ },
+ "domain_split/split_v6.json|17": {
+  "n": 1263,
+  "R1": 0.1386,
+  "AUC": 0.7786,
+  "n_correct": 175,
+  "case_level": 0.0
+ },
+ "domain_split/split_v6.json|23": {
+  "n": 1263,
+  "R1": 0.137,
+  "AUC": 0.812,
+  "n_correct": 173,
+  "case_level": 0.0
+ },
+ "domain_split/split_v6.json|29": {
+  "n": 1263,
+  "R1": 0.1496,
+  "AUC": 0.7935,
+  "n_correct": 189,
+  "case_level": 0.0
+ }
+}

@@ -1,0 +1,1026 @@
+% Supplementary Information; terminology-standardised submission draft.
+% Companion to "Structural near-duplicates confound top-1 rankings in protein pocket retrieval".
+% Build: bash build_pdf.sh si   (runs check_consistency.sh first)
+\documentclass[11pt]{article}
+\usepackage[margin=2.3cm]{geometry}
+\usepackage{graphicx,booktabs,amsmath,amssymb,longtable,siunitx}
+\usepackage[hidelinks]{hyperref}
+\usepackage[numbers,sort&compress]{natbib}
+\usepackage{caption}
+\captionsetup{font=small,labelfont=bf}
+\setlength{\parskip}{0.35em}
+\setlength{\emergencystretch}{2.5em}
+\renewcommand{\thetable}{S\arabic{table}}
+\renewcommand{\thefigure}{S\arabic{figure}}
+
+\title{Supplementary Information\\[2pt]
+\large Structural near-duplicates confound top-1 rankings in protein pocket retrieval}
+\author{Sheng Wang\\[2pt]
+{\small Shanghai Zelixir Biotech, Shanghai, China}}
+\date{}
+
+\begin{document}
+\maketitle
+
+\noindent This document contains the construction details, the audit protocol, the statistical
+procedures and the reproducibility record. All numbers quoted here are reproduced by the scripts and
+data files listed in Supplementary Data SD1--SD14 (manifest in \S S14). The main text refers to the
+notes as SI Note S1--S14 and to its tables by their S-numbers.
+
+\tableofcontents
+\newpage
+
+% =====================================================================
+\section*{SI Note S1. Corpus, pocket definition and structural QC}
+\addcontentsline{toc}{section}{SI Note S1. Corpus, pocket definition and structural QC}
+
+\paragraph{Source and size.} 6,000 holo protein--ligand complexes were curated from the PDB, covering
+15,214 protein chains and 38,907,961 heavy atoms. A complex may contribute several pockets (multiple
+ligand sites); the corpus contains 14,662 pockets.
+
+\paragraph{Pocket definition.} A pocket is \emph{all protein atoms} of residues having at least one
+heavy atom within 6.5~\AA{} of any ligand heavy atom; pockets with fewer than 20 residues are discarded.
+Ligands are identified by their Chemical Component Dictionary identifier and grouped into druglike,
+cofactor, metal and glycan classes. This definition is deliberately atom-complete rather than
+residue-centre based, so that a pocket is a point cloud with the same chemical detail as the structure.
+
+\paragraph{Four-stage structure chain.} Every input structure passes four stages, and each stage has a
+single responsibility:
+(i) \emph{PDB\_Load} --- renumbering (SEQRES position numbering by default, author numbering on request),
+insertion-code removal, missing-residue accounting;
+(ii) \emph{normalisation} --- fixed-column 80-character PDB formatting, atom-name alignment, B-factor
+normalisation;
+(iii) \emph{PDB\_Repair} --- rebuilding of missing N/C/O/CB/side-chain atoms, with CA-only residues
+rebuilt as \texttt{BACKBONE\_CA\_ONLY}; residues without a CA anchor are reported as
+\texttt{UNREPAIRABLE} and rejected rather than silently dropped; gaps are not filled unless
+\texttt{--af-fill-gaps} is requested;
+(iv) \emph{feature generation} --- the pocket point clouds used by the Histogram and PointNet representations.
+The split between stages matters because a violation is silent: for example, feeding an unfiltered RCSB
+entry to a feature generator drops CA-less residues without any warning, and CA-only inputs produce
+degenerate secondary-structure features. A gatekeeper (\texttt{pdb\_health.py}) rejects inputs with
+missing CA or CA-only residues by default. A back-test on 6,269 structures (5,979 + 200 + 90) produced
+0 failures and 0 warnings. The repaired corpus is distributed as mmCIF with the assembly tables
+retained, so that multichain neighbours can be reconstructed downstream.
+
+\paragraph{Corpus hygiene.} Only \texttt{<case>.repaired.pdb} files are admitted to the corpus;
+intermediate conversion files are removed. Serial numbers are globally unique (witness a 20,000-complex
+audit: 0 duplicates, 20,000/20,000 contiguous).
+
+% =====================================================================
+\section*{SI Note S2. The three leakage channels}
+\addcontentsline{toc}{section}{SI Note S2. The three leakage channels}
+
+\paragraph{Sequence channel.} All chains were searched all-vs-all with mmseqs2 \citep{mmseqs2_2017} at
+\texttt{--min-seq-id 0.2 -c 0.8 --cov-mode 0 -s 7.5 -e 1e-3}; 361,877 hits were retained. The per-query
+maximal identity is the maximum over library chains. A sensitivity check at \texttt{-s 9.5} raises the
+number of test pockets with a $\geq$20\%-identity hit from 0 to 2 out of 2,061 --- i.e.\ the sequence
+control is not an artefact of an insensitive search. Hit identifiers have the form
+\texttt{case|CHAIN}.
+
+\paragraph{Structure channel.} Per-chain backbones were exported and searched with Foldseek
+(commit \texttt{427df8a6}) \citep{foldseek2024}, which scores alignments with TM-align
+\citep{tmalign2005}. The parameters were \texttt{--alignment-type 1},
+\texttt{--tmscore-threshold 0.4} and \texttt{--max-seqs 300}; 55,125 hits were retained. Hits are reported twice: over any protein, and restricted to targets sharing the query's
+CCD. TM statistics follow Xu and Zhang \citep{tmscore_sig2010}.
+
+\paragraph{Ligand channel.} CCD identity and Morgan fingerprint (radius 2, 2,048 bits) Tanimoto over
+\texttt{components.cif} (52,296 CCD entries). Identical-CCD pairs are positives. An evaluable query has a median of
+36 same-CCD pockets (19 distinct complexes) and 22 chemically similar pockets ($\geq$0.5 Tanimoto), which is why binary labels understate the
+task: a chemically sensible hit with a different CCD is scored as a negative. 
+
+\paragraph{Why three channels.} The channels are not nested. A split can satisfy the sequence
+criterion while retaining structural redundancy: 76.8\% of test pockets have a TM$\geq$0.5 fold-mate
+on the sequence-controlled split. It can also satisfy the structural criterion while retaining ligand
+redundancy, for example when chemically similar positives are counted as negatives.
+Table~\ref{tab:channels} lists the parameters; Table~1 of the main text lists the pass rates.
+
+% =====================================================================
+\section*{SI Note S3. Dataset splits and controls}
+\addcontentsline{toc}{section}{SI Note S3. Dataset splits and controls}
+
+\paragraph{Pfam family-level split.} Undirected graph over complexes with edges from Pfam-family membership;
+connected components assigned 80/10/10. Leaves 54.1\% of test pockets with a $\geq$20\%-identity chain
+in the library.
+
+\paragraph{Sequence-controlled split.} Edges from all-vs-all sequence pairs at $\geq$20\% identity with
+$\geq$80\% coverage, unioned with Pfam-family edges; 1,188 components (largest 830), assigned 80/10/10 at
+component level. Independent audit: 0/2,061 test pockets have a $\geq$20\%-identity library chain.
+
+\paragraph{Structure--ligand-controlled split.} A non-test complex is marked \texttt{excluded} if any of its
+pockets forms a pair with a test pocket that has TM$\geq$0.7 \emph{and} the same CCD. 251 complexes
+(238 train, 13 val; 667 pockets) are thus removed from both training and library. The evaluation set is
+5,749 complexes (13,995 pockets), with 1,263 evaluable queries and a library of 11,934 pockets. Same-ligand
+fractions become 0.0\% at TM$\geq$0.7 and 11.1\% at TM$\geq$0.5; the latter is reported, not hidden.
+
+\paragraph{Auxiliary evaluation schemes.} \emph{domain/chain-separated split} makes domain/chain units indivisible and additionally
+removes candidates in the same 0.3-identity chain cluster; \emph{cross-fold holdout} holds out one CATH
+topology/SCOP fold at a time. Both are used only for robustness; all headline numbers are on the split.
+
+\paragraph{Test-set dependence.} \texttt{excluded} is defined by the hits of a \emph{given} test set
+against the library. A different test set requires recomputing the exclusion and retraining PointNet. What is
+released is the procedure plus the hit tables, not a fixed ``unbiased'' dataset. SI Note S12 reports a
+held-out two-half design that tests whether the control acts only on the queries it was fitted to.
+
+% =====================================================================
+\section*{SI Note S4. Deletion controls and their interpretation}
+\addcontentsline{toc}{section}{SI Note S4. Deletion controls and their interpretation}
+
+Four deletion controls are used. All use the same query set (1,273 evaluable queries, 1,263 on the structure--ligand-controlled library) and
+the same positive definition (same CCD).
+
+\begin{table}[h]
+\centering\footnotesize
+\caption{Deletion controls and their effects. ``Pairs'' counts same-CCD query--candidate pairs removed;
+``top-1'' counts queries whose correct top-1 answer is removed (conditional rate in parentheses).}
+\label{tab:arms}
+\begin{tabular}{@{}lrrrrr@{}}
+\toprule
+control & complexes & pairs & top-1 removed & cond.\ rate & ESM-2 $\Delta$R@1 \\
+\midrule
+Structure--ligand control (TM$\geq$0.7, same CCD) & 251 & 49,884 & 209 & 71.1\% & $-0.152$ \\
+Coverage-matched deletion (TM$<$0.5)       & 251 & 49,059 & 30  & 10.2\% & $-0.015$ \\
+Rank-selected deletion (207 complexes)             & 207 & 41,291 & 10  & 3.4\%  & $-0.007$ \\
+Frequent-target deletion (41 pockets, TM$<$0.5)        & --- & ---    & 96  & ---    & $-0.053$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{The two deletion controls do not test deletion of the answers that matter.} The coverage-matched deletion control matches the \emph{number
+of positive pairs} (98.3\%) but removes only 2.4\% of queries' correct top-1 answers, and the rank-selected
+deletion control removes 0.8\%; their near-zero drops are therefore expected by construction and cannot refute a
+``deletion'' explanation.
+
+\paragraph{Removal costs a query only when no second same-CCD positive survives.} ESM-2: 209 of its 294 correct
+top-1 answers are removed, and 196 queries fall from correct to incorrect (3 gain a new correct top-1).
+PointNet: 64 of 229 are removed but only 39 queries lose the rank-1 positive under pure re-ranking (5 gain one),
+and retraining repairs about 20 more, leaving a net change of about 13 queries (1.0 point). This explains why removing 64 correct PointNet answers results in a net R@1 decrease of only 1.0 percentage point.
+
+\paragraph{Decomposition of the 15-point drop.} Pair-level masks at TM$\geq$0.7 cost ESM-2 9.8 points
+(.232$\to$.134); complex-level exclusion costs 15.2. The extra 5.4 points are the \textbf{59} correct top-1
+answers removed only at complex level: 36 with 0.5$\leq$TM$<$0.7 and 23 with TM$<$0.5 to their own query. The
+41-pocket deletion-sensitivity analysis (98 queries; only 23 of their targets lie in excluded complexes)
+measured a separate deletion effect ($-5.3$ points), not the additional loss from complex-level exclusion. The query-specific mask isolates the pair-level criterion but assigns a different library to each query.
+The complex-level release uses one shared library and produces a 15.2-point decrease, of which 5.4 points
+reflect additional losses from complex-level exclusion.
+
+\paragraph{Target-side membership and power.} Of the 209 removed top-1 answers, the targets involve only
+33 distinct chains (the sequence encoder's top-1 answers concentrate on a few frequently retrieved pockets). Among them
+3.0\% are strict members and 57.6\% loose members, against 11.9\% and 63.8\% of library chains (Fisher
+$p=.17$ and $p=.47$): the removed targets are \emph{not} enriched for UniRef50 membership. The comparison
+has little power ($n=33$), but it does not support a target-side memorisation explanation.
+
+\paragraph{Baseline difference and positive counts.} Members have more same-CCD positives than
+non-members, which by itself raises R@1. Within bins of positive count, the member$-$non-member difference
+in ESM-2's R@1 on the sequence-controlled split shrinks (Table~\ref{tab:matched}): the raw loose difference of $+$.064 is largely a
+composition effect, and the residual bin-wise differences are small and inconsistent in sign.
+
+\begin{table}[h]
+\centering\small
+\caption{ESM-2's R@1 on the sequence-controlled split by membership and by the number of same-CCD positives in the library. The raw
+member$-$non-member difference at the loose threshold is $+.064$; within bins it is $+.02$ to $+.07$
+(\,$n$ in parentheses).}
+\label{tab:matched}
+\begin{tabular}{@{}lrrrr@{}}
+\toprule
+membership & 2--5 positives & 6--20 & 21--100 & $>$100 \\
+\midrule
+strict members & --- & 0.347 (49) & 0.076 (79) & 0.500 (46) \\
+strict non-members & --- & 0.236 (258) & 0.117 (248) & 0.345 (452) \\
+loose members & 0.022 (93) & 0.271 (181) & 0.134 (202) & 0.363 (386) \\
+loose non-members & 0.000 (42) & 0.230 (126) & 0.064 (125) & 0.348 (112) \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{Power.} The strict-membership analysis ($n=182$ queries) has a minimum detectable difference of about .16 at
+80\% power (95\% CI $-.147$ to $+.078$ implies SE $\approx$.057); the loose-membership analysis ($n=861$) about .10. Neither
+analysis can exclude a moderate memorisation effect: the test supports ``no large effect'', not ``no effect''.
+
+\paragraph{Release and chain accounting.} The search used UniRef50 release \textbf{2026\_04}
+(41,243,524 clusters; 9,182,717,121 bytes), i.e.\ a later release and a \emph{superset} of the 2021\_04
+release used for ESM-2 pretraining. Membership percentages are therefore upper bounds, and the
+member$-$non-member contrast is conservative. Of the 15,214 corpus chains, 13,310 are referenced by
+pockets and 13,245 entered the search (65 lacked a residue map or were shorter than 20 residues; 8 had no
+hit). The loose threshold ($\geq$90\% identity over $\geq$80\% coverage) classifies 64.4\% of chains as
+members, which makes it a proxy for ``common protein'' rather than for memorisation; the strict threshold
+(12.3\%) is the more specific one.
+
+\paragraph{Pair-level versus complex-level conditional rates.} The complex-level rate counts a correct answer as
+leaked if its target \emph{complex} is excluded; the pair-level rate asks whether the target is a near-duplicate
+of \emph{that query}. Both are needed: the control acts at complex level, while the physical claim is
+pair-level.
+
+\begin{table}[h]
+\centering\small
+\caption{Conditional rates. Pair-level: fraction of correct top-1 answers whose target pairs with that query
+at TM$\geq$0.7 / $\geq$0.5 (same CCD). Complex-level: fraction whose target complex is removed. CIs are
+complex-level cluster bootstraps; PointNet rows are three seeds.}
+\label{tab:pairlevel}
+\begin{tabular}{@{}lrrrrr@{}}
+\toprule
+method & correct & TM$\geq$0.7 & TM$\geq$0.5 & complex-level & target chains \\
+\midrule
+ESM-2 & 294 & 51.0\% [41.1, 60.9] & 66.7\% [56.8, 75.6] & 71.1\% [61.6, 79.9] & 71 \\
+PointNet, seed 17 & 229 & 8.3\% [4.2, 13.9] & 15.3\% [8.3, 24.1] & 27.9\% [19.5, 37.6] & 127 \\
+PointNet, seed 23 & 218 & 12.4\% [6.9, 18.8] & 23.4\% [14.2, 32.5] & 35.8\% [26.1, 45.5] & 112 \\
+PointNet, seed 29 & 222 & 13.5\% [7.6, 21.2] & 22.5\% [14.0, 31.9] & 36.9\% [26.8, 47.3] & 118 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[h]
+\centering\small
+\caption{Paired near-duplicate share on the queries answered correctly by both methods. ``Common'' is the
+intersection of ESM-2's and PointNet's correct top-1 sets on the sequence-controlled split; near-duplicate is TM$\geq$0.7 with the same CCD, as
+in the main text. CIs are complex-level cluster bootstraps over the common set.}
+\label{tab:paired}
+\begin{tabular}{@{}lrrrrr@{}}
+\toprule
+PointNet seed & common & ESM-2 (\%) & PointNet (\%) & ESM-2 overall (\%) & PointNet overall (\%) \\
+\midrule
+17 & 102 & 58.8 [42.6, 73.1] & 13.7 [6.0, 25.0] & 51.0 & 8.3 \\
+23 &  99 & 60.6 [42.7, 75.6] & 22.2 [12.5, 32.6] & 51.0 & 12.4 \\
+29 & 109 & 59.6 [44.1, 74.0] & 25.7 [14.7, 39.4] & 51.0 & 13.5 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\noindent The gap between 71.1\% (complex-level) and 51.0\% (pair-level) for ESM-2 is the additional loss from
+complex-level exclusion: 59 of ESM-2's 209 removed answers have TM$<$0.7 to their own target (36 at
+0.5--0.7, 23 below 0.5); the other 75 of ESM-2's 98 low-TM answers are outside the excluded complexes.
+
+\noindent Stratified by ligand class (SD11, \texttt{pair\_level\_byclass}): ESM-2's near-duplicate share is
+64.4\% (47/73) within druglike queries and 46.6\% (103/221) in the other classes; PointNet (seed 17) gives
+32.0\% (8/25) and 5.4\% (11/204). Within the druglike stratum, 72 of ESM-2's 73 correct answers (98.6\%)
+point to complexes the control removes, against 48.0\% (12/25) for PointNet; the pair-level rates must therefore be
+read together with which query classes each method answers.
+
+\paragraph{Supervision control.} A 128-d head on the \emph{frozen} ESM-2 embeddings, trained with the same
+SupCon objective as PointNet (same-CCD positives from different complexes; same-complex-different-site pairs never
+positive), three seeds: R@1 on the sequence-controlled split .229/.226/.186 (mean .213, SD .024), AUC .830/.844/.826; R@1 on the structure--ligand-controlled split
+.139/.137/.150 (mean .142, SD .007), AUC .779/.812/.794 (PointNet: .764 and .768). Decomposition at seed 17:
+
+\begin{table}[h]
+\centering\footnotesize
+\caption{Supervised sequence head: library shift versus training shift. Before and after denote the sequence-controlled and structure--ligand-controlled splits, respectively. ``Sequence-controlled head / controlled library'' keeps the
+head trained on the sequence-controlled split and only changes the library; ``TM$\geq$0.7 mask'' keeps the sequence-controlled library and removes the head's
+own TM$\geq$0.7 same-CCD candidates.}
+\label{tab:supc}
+\begin{tabular}{@{}lrrr@{}}
+\toprule
+condition & R@1 & AUC & druglike R@1 \\
+\midrule
+Sequence-controlled head / library & 0.229 & 0.830 & 0.034 \\
+Sequence-controlled head / controlled library & 0.226 & 0.832 & 0.035 \\
+Sequence-controlled head / library + TM$\geq$0.7 mask & 0.229 & 0.831 & 0.034 \\
+Structure--ligand-trained head / controlled library & 0.139 & 0.779 & 0.020 \\
+\midrule
+zero-shot ESM-2, before / after & 0.232 / 0.080 & 0.607 / 0.611 & 0.130 / 0.002 \\
+PointNet (seed 17), before / after & 0.180 / 0.170 & 0.764 / 0.768 & 0.044 / 0.007 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\noindent The drop is therefore \emph{training-side}, not leakage-side: the 251 excluded complexes carry 24\% of
+the cross-complex same-CCD positive pairs (773,964 $\to$ 588,706), and retraining without them costs 8.7
+points. On the retrieval side the head is insensitive to both controls (mask: no change; structure--ligand-controlled library:
+$-.003$). Its correct answers are also not near-duplicates: only 2.4\% have an aligned chain pair and
+1.4\% are at TM$\geq$0.7 to their own query (unsupervised ESM-2: 67\% and 51\%); because the TM map stores only
+chain pairs that passed the Foldseek prefilter, uncovered pairs are almost certainly TM$<$0.7 and the rate
+is a lower bound. Of its 291 correct answers on the sequence-controlled split, 158 are metal, 99 cofactor, 19 druglike and 15
+glycan/unclassified (unsupervised ESM-2: 112/91/73/18), and its druglike R@1 is .034 versus .130. Supervision
+thus neither explains ESM-2's druglike advantage nor removes the near-duplicate reliance of \emph{unsupervised}
+retrieval; on druglike queries the supervised head is at PointNet's level (.034 versus .044).
+
+\paragraph{Ligand-class strata.} On the druglike subset (547 evaluable queries) both methods decrease sharply:
+ESM-2 .130$\to$.002, PointNet .044$\to$.007 --- i.e. 1 and 4 correct queries remain, so the post-control ordering
+(.080 versus .170 overall) is carried by the 716 cofactor/metal/glycan queries (ESM-2 .311$\to$.141, PointNet
+.285$\to$.295). The druglike decrease is nearly complete because 72 of the 73 druglike queries ESM-2 gets right on the sequence-controlled split
+retrieve a target in a complex the control removes; the pre-control ranking on druglike pockets (ESM-2 .130
+versus PointNet .044) does not survive.
+
+\paragraph{Seed spread of PointNet.} ESM-2 is unsupervised and not retrained; PointNet was retrained with three seeds on the
+same training set. The conditional rate (fraction of correct top-1 answers removed) and R@1 are:
+
+\begin{table}[h]
+\centering\footnotesize
+\caption{Seed spread of the learned 3D encoder (PointNet). Before and after denote the sequence-controlled and structure--ligand-controlled splits, respectively. R@1 is over 1,273 evaluable queries on the sequence-controlled split and 1,263 on
+the structure--ligand-controlled split; the conditional rate is computed against the structure--ligand-controlled exclusion on the sequence-controlled library. Each training run took
+$\approx$40 s of wall time on one V100.}
+\label{tab:bseed}
+\begin{tabular}{@{}lrrr@{}}
+\toprule
+seed & R@1 before & conditional rate before & R@1 after \\
+\midrule
+17 & 0.180 & 27.9\% & 0.170 \\
+23 & 0.171 & 35.8\% & 0.138 \\
+29 & 0.174 & 36.9\% & 0.192 \\
+\midrule
+mean (SD) & 0.175 (0.004) & 33.5\% (4.9) & 0.167 (0.028) \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\noindent Across all seeds, ESM-2 (.080) remains below PointNet on the structure--ligand-controlled split;
+PointNet itself has a seed uncertainty of approximately $\pm$.03; the conditional rate of ESM-2 (71.1\%) exceeds PointNet's across all seeds (27.9--36.9\%).
+
+\paragraph{The excluded pairs are not sequence homologues.} The control removes 2,308 pocket pairs,
+spanned by 2,209 unique chain pairs involving 849 chains. Joining those pairs against the all-vs-all
+search (which records a hit only at $\geq$20\% identity and $\geq$0.8 coverage) returns none, and all 849
+chains appear in that search as identifiers, so the absence is not an artefact of missing sequences. The
+check certifies the sequence criterion rather than a full identity distribution.
+
+% =====================================================================
+\section*{SI Note S5. Representations}
+\addcontentsline{toc}{section}{SI Note S5. Representations}
+
+\begin{table}[h]
+\centering\small
+\caption{The three retrieval representations.}
+\label{tab:repr}
+\begin{tabular}{@{}p{2.4cm}p{4.4cm}p{4.2cm}p{3.6cm}@{}}
+\toprule
+representation & input & encoder & supervision \\
+\midrule
+Histogram (handcrafted) & pairwise distance histograms over atom classes (900-d) & none & none \\
+PointNet (learned 3D) & all-atom point cloud + 35-d node features & PointNet, 128-d output, L2-normalised & supervised contrastive, same-CCD positives, same-complex-different-site never positive, 80 epochs, seed 17 \\
+ESM-2 (sequence) & chain sequence, pocket residues pooled & ESM2-33-650M, mean+max over pocket residues, L2-normalised & none (no retraining) \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+ESM-2 uses per-chain embeddings; pockets whose ESM fraction is below 0.8 (a chain longer than the 1,022-residue
+context) are truncated to the resolved residues and flagged. All-zero embeddings are excluded from
+ESM-2-based metrics, which is why ESM-2 and PointNet+ESM-2 have five fewer valid queries than Histogram/PointNet/Histogram+PointNet.
+
+The Histogram+PointNet and PointNet+ESM-2 fusions are feature concatenations followed by L2 normalisation. In tables, Hist. denotes Histogram, PN denotes PointNet, and plus signs denote feature-level fusion.
+
+% =====================================================================
+\section*{SI Note S6. Evaluation protocol}
+\addcontentsline{toc}{section}{SI Note S6. Evaluation protocol}
+
+\paragraph{Evaluable queries.} A test pocket is a query if the library contains at least two pockets with
+the same CCD. This gives 1,273 queries on the sequence-controlled library and 1,263 on the structure--ligand-controlled split (ten queries lose their second
+positive when excluded complexes leave). Queries without a positive are excluded from ranking metrics rather
+than counted as failures.
+
+\paragraph{Metrics.} R@1: does the top hit share the CCD; R@10: does any of the top ten; within-query rank AUC:
+$(\sum \mathrm{rank}^{+} - n^{+}(n^{+}+1)/2)/(n^{+}n^{-})$ (Mann--Whitney within the query; NaN when
+$n^{+}$ or $n^{-}$ is zero); mAP: mean average precision; nDCG@$k$: gain = Tanimoto (1.0 for identical
+CCD), discount $1/\log_2(1+\mathrm{rank})$. Both set-level and macro-averaged over ligand classes
+(classes with $n\geq20$) are reported.
+
+\paragraph{Masks.} Domain/chain/fold masks remove whole units (Table~\ref{tab:masks}). Per-query structural
+masks remove only the candidates of a query that are same-CCD and above a TM threshold. The structural
+masks affect 29.5\% / 49.6\% of queries but only 0.014\% / 0.035\% of candidate pairs; their large effect on
+top-1 is therefore a property of \emph{which} pairs are removed, not of their number.
+
+\paragraph{Paired comparisons.} Paired differences use only queries valid in both settings (1,257 for the
+split, 657 for the cross-fold holdout). Confidence intervals come from complex-level cluster bootstrap with 2,000
+resamples: complexes are resampled, and all pockets of a complex move together. Because a query needs at least two
+same-CCD positives, the 1,262 split queries come from 538 complexes (543 in the sequence-controlled split per-query file), not from
+all 862 test complexes.
+
+\paragraph{Which $n$ is quoted where.} ``Evaluable queries'' = 1,273 (sequence-controlled split) / 1,263 (structure--ligand-controlled split). ``Valid R@1'' =
+1,272 (sequence-controlled split) / 1,262 (structure--ligand-controlled split) for Histogram/PointNet/Histogram+PointNet and 1,267 / 1,257 for ESM-2/PointNet+ESM-2. ``Paired'' = the intersection of the two
+settings. Tables quote all three explicitly.
+
+% =====================================================================
+\section*{SI Note S7. Statistics and multiplicity}
+\addcontentsline{toc}{section}{SI Note S7. Statistics and multiplicity}
+
+\paragraph{Family.} Nine non-baseline settings (three evaluation schemes $\times$ three controls) $\times$ five
+methods $\times$ two metrics = 90 paired $\Delta$ tests, each against the unmasked sequence-controlled baseline of the same
+evaluation scheme. The three reference rows are not tested. Benjamini--Hochberg is applied to the whole family.
+
+\paragraph{Result.} 62/90 tests reach nominal $p<0.05$; 56/90 survive at $q<0.05$. Headline effects:
+ESM-2 R@1 $-.152$ [$-.193$,$-.117$] ($q<0.001$) and AUC $+.006$ [$-.002$,$+.014$] ($q=.17$);
+PointNet R@1 $-.010$ [$-.040$,$+.020$] ($q=.55$) and AUC $+.005$ [$-.006$,$+.016$] ($q=.40$);
+Histogram R@1 $-.018$ [$-.029$,$-.009$] and AUC $-.018$ [$-.023$,$-.012$] (both $q<0.001$).
+
+\paragraph{Canonical interval.} For the primary split, ESM-2 $\Delta$R@1 is reported as [$-.193$,$-.117$] (complex-level cluster
+bootstrap). Query-level [$-.172$,$-.131$] and the stratified [$-.190$,$-.114$] appear only as
+sensitivity checks.
+
+\paragraph{Paired versus mean differences.} The AUC change of ESM-2 is $+.006$ paired but $+.004$ as a
+difference of per-setting means; both are below the resolution of the test and neither survives BH.
+The paired value is quoted because it removes query-composition differences.
+
+
+% =====================================================================
+\section*{SI Note S8. Significance model}
+\addcontentsline{toc}{section}{SI Note S8. Significance model}
+
+\paragraph{Why library size matters.} Any fixed score threshold has a chance-hit rate that grows with the
+number of library entries. Vendor thresholds (APoc 0.38; PPS-align 0.32/0.46) encode an implicit library
+size and do not transfer to an 11,934-pocket library.
+
+\paragraph{Stratified null.} 21,247 random same-size pairs were binned by query and target residue count
+(4$\times$4 strata: 20--30/30--45/45--70/$\geq$70). For each stratum we keep the empirical survival
+function, calibrated so that nominal $\alpha$ = .10/.05/.01 maps to .104/.050/.009.
+
+\paragraph{Gumbel tail and E-value.} A Gumbel right tail is fitted per stratum to extrapolate $p$ into the
+$10^{-6}$ range, and $E = N_{\mathrm{lib}}\,p$ with $N_{\mathrm{lib}} = 11{,}934$ (the structure--ligand-controlled library; the sequence-controlled split
+library is 12,601). All E quantities scale linearly with $N_{\mathrm{lib}}$ (factor 0.132 relative to a
+90,276-entry reference library; Table~\ref{tab:evalue}).
+
+\paragraph{FDR.} BH is applied to $p$, not to $E$ (an E-value is an expected count and cannot be used as a
+p-value). 452/1,078 queries have at least one significant hit at $q<0.05$ (41.9\%), and 665/1,078 at
+$q<0.10$ (61.7\%); both figures are independent of $N_{\mathrm{lib}}$.
+
+\paragraph{Vendor thresholds in this library.} PPS $>$ 0.46 has a 4.30\% chance-hit rate, i.e.\ about 513
+random hits among 11,934 library entries; $>$ 0.495 gives 1.28\% ($\approx$153) and $>$ 0.55 gives 0.55\%
+($\approx$65).
+
+% =====================================================================
+\section*{SI Note S9. External validation}
+\addcontentsline{toc}{section}{SI Note S9. External validation}
+
+\paragraph{TOUGH-M1.} 2,000 positives / 2,000 negatives. Under the official atom-level pocket construction,
+ESM-2 reaches AUC .747 (95\% CI .731--.762), Histogram .725 (.709--.741) and PointNet .599 (.581--.616); a 20-dimensional
+amino-acid composition baseline reaches .694 (.678--.710) and a pocket-size baseline .555 (.535--.572), and
+PPS-align .543. On the full TOUGH-M1 list the ordering is unchanged: ESM-2 .773 [.762, .784], Histogram .733
+[.722, .742], PointNet .608 [.599, .619], composition .695 [.686, .704], size .559 [.549, .568] (cluster bootstrap
+over 7,232 target and 6,855 query PDB entries, 200 resamples); the class-balanced subsample gives
+.747/.725/.599/.694/.555. Of the 1,061,926 unique pairs in the released positive and negative lists,
+1,051,677 are scored; the 10,249 pairs (0.97\%) missing processed pocket features are dropped and 1,872
+duplicate lines removed, so the two sets differ slightly. At chain level,
+437 of the 7,524 TOUGH chain ids come from PDB entries used to train PointNet, and \textbf{411 are the exact same
+chain} (identity 1, TM 1); 7,486 of the 7,524 ids have processed pockets, and the single overlapping chain
+without one cannot appear in any scored pair. Dropping every pair that involves the 411 chains (94,981 of
+1,051,677, 9.0\%) leaves PointNet at \textbf{.603} (from .608) and ESM-2 at .779 (from .773): the external ordering
+does not rest on exact training chains. A full similarity audit of the remaining entries would require
+their structures, which the released pocket bundle does not provide reliably. The original TOUGH-M1 study reports APoc .65, SiteEngine .66 and G-LoSA .69 on the full
+benchmark \citep{toughm1_2018}; these are quoted as reported and were not rerun. Rebuilding pockets with the training construction
+(residue-level, all atoms) lets PointNet recover 10 points (.699 [.683--.714]) while Histogram moves by 0.1 (.726 [.710--.741]); the Histogram+PointNet fusion is
+then highest (.760 [.745--.774]). The learned 3D encoder's advantage is thus construction-bound, not absent.
+
+\paragraph{External scorers under the control.} To test whether the ranking reversal is specific to our
+representations, PPS-align \citep{ppsalign} and TM-align \citep{tmalign2005} were evaluated on the same
+fixed candidate pool (1,258 queries $\times$ 50 candidates drawn from ESM-2's top-50 candidates from the sequence-controlled split; the structure--ligand-controlled split deletes excluded
+targets only). PPS-align goes from .691 to .516 in R@1 ($-.176$ [$-.218$,$-.133$], $n=376$) and .768 to
+.717 in AUC; TM-align goes from .582 to .328 ($-.254$ [$-.294$,$-.215$], $n=469$) and .682 to .587. On
+the same queries ESM-2 moves by $-.18$/$-.16$, PointNet by $-.07$ and Histogram by $-.04$. The pool is selected by ESM-2, so only
+differences are comparable across rows; neither external scorer has a deletion control arm, and APoc
+\citep{apoc2013} could not be obtained as a runnable standalone binary.
+
+% =====================================================================
+\section*{SI Note S10. Downstream transfer}
+\addcontentsline{toc}{section}{SI Note S10. Downstream transfer}
+
+Rigid registration of a retrieved template gives a median pocket RMSD of 3.12~\AA{} (0\% below 2~\AA).
+A RANSAC local-fingerprint search yields 0.5\% (2.5~\AA{} tolerance) and 4.5\% (4~\AA) of complexes with ten
+consistent residues, against 70\% / 0.18~\AA{} for a near-homologue. Non-rigid chemical mapping is
+equivalent to shuffling the chemistry (+0.09~\AA, CI includes zero). All three lose to a \emph{holo-pocket
+centroid reference} --- placing the ligand at the centroid of the pocket defined around that ligand (median
+1.79~\AA, 80\% below 3~\AA). The reference is not usable at inference: its accuracy follows from the pocket
+definition and it requires the holo complex, so it shows only that retrieval does not recover information
+already implicit in a ligand-derived pocket. Against a detector-derived centroid that is usable at inference,
+retrieval achieves lower error (fpocket \citep{fpocket2009} top-1 hit: 3.16~\AA, hit rate 28\%). These results show that pocket retrieval and residue-level structural correspondence are distinct tasks.
+
+% =====================================================================
+\section*{SI Note S11. Model--library overlap (pseudo-perplexity proxy)}
+\addcontentsline{toc}{section}{SI Note S11. Model--library overlap (pseudo-perplexity proxy)}
+
+ESM2-33-650M was pretrained on UniRef50 (2021\_04). We audited this channel with a masked-marginal
+pseudo-perplexity: $K=12$ evenly spaced positions per chain are masked one at a time, the log-probability of
+the true token is recorded, and $\mathrm{ppl} = \exp(-\overline{\log p})$ after truncation to 512 residues.
+The chain set is 4,173: 1,913 query-side chains, 382 chains of the top-1 targets, and 1,878 other library
+chains. Lower ppl means more familiar.
+
+\paragraph{Query side.} ESM-2$-$PointNet on the sequence-controlled split falls from $+.091$ [$+.017$,$+.169$] and $+.112$ [$+.014$,$+.209$] in
+the two most familiar quartiles to $+.016$ [$-.062$,$+.094$] and $-.003$ [$-.077$,$+.078$] in the least
+familiar ones. The extreme-quartile difference is $+.096$ [$-.019$,$+.202$], not significant.
+
+\paragraph{Target side.} The 209 removed top-1 targets have median ppl 6.40: less familiar than the 2,260
+sampled library chains (5.93; Kolmogorov--Smirnov $p=4\times10^{-11}$), but slightly more familiar than the
+85 correct answers that remain (6.73; Mann--Whitney $p=.048$). The two comparisons point in opposite
+directions and both differ by about 5\%, so the proxy neither establishes nor excludes a memorisation
+component. The random-library column is descriptive only: it mixes ``partner of a test query'' with
+``ordinary library chain''.
+
+\paragraph{Membership-level test.} Every chain was searched against UniRef50 (41.2M entries; the current
+release, a superset of the 2021\_04 release used for pretraining) with mmseqs2 at
+\texttt{-s 7.5 -{}-max-seqs 10 -e 1e-3}. A chain is a \emph{strict} member if its best hit covers at least
+90\% of the query at $\geq$99\% identity, and a \emph{loose} member at $\geq$90\% identity over $\geq$80\%
+coverage. 1,628 of 13,237 chains (12.3\%) are strict members and 8,522 (64.4\%) loose members; at pocket
+level (any chain) this gives 182 strict-member and 861 loose-member queries. Among strict members ESM-2 loses
+\textbf{-.182} of R@1 against \textbf{-.147} for non-members (difference $-.032$ [$-$.147,$+$.078]); among
+loose members \textbf{-.174} versus \textbf{-.104} (difference $-.069$ [$-$.142,$+$.005]). The decrease is
+present in both groups, and the excess among pretraining members is not significant
+(Table~\ref{tab:membership}; Fig.~\ref{fig:S1}).
+Pretraining membership is therefore not required for the reversal, although the point estimates are
+consistent with a small memorisation component.
+
+% =====================================================================
+\section*{SI Note S12. Held-out two-half design}
+\addcontentsline{toc}{section}{SI Note S12. Held-out two-half design}
+
+The 543 complexes that contribute evaluable queries were split at complex level (seed 17) into halves of 272 and
+271 complexes (679 and 594 queries). For each half $H$, $E(H)$ was derived from $H$'s own test-to-library hits
+(same CCD and TM$\geq$0.7), and $H$ was evaluated against the full sequence-controlled library, the library minus $E(H)$
+(own) and the library minus $E(H')$ (held-out). The exclusion sets share 17.6\% of their complexes (Jaccard;
+185 vs 109) but cover 52.8\% and 72.8\% of each other's near-duplicate targets. The held-out control retains most of
+the decrease ($-.152$ and $-.132$ in R@1 versus $-.170$ and $-.134$ for the own control) and preserves the
+reversal (ESM-2 below PointNet in both halves). Both halves come from the same test set, so this checks self-fitting,
+not corpus-level test-set dependence.
+
+% =====================================================================
+\section*{SI Note S13. Reproducibility}
+\addcontentsline{toc}{section}{SI Note S13. Reproducibility}
+
+\paragraph{Environment.} Python 3.11, PyTorch 2.6.0+cu124, ESM 2.0.0 (weights
+\texttt{esm2\_t33\_650M\_UR50D}), mmseqs2, Foldseek \texttt{427df8a6}, TM-align (compiled from the
+authors' source), RDKit for fingerprints. All GPU work ran on V100-32GB; one process per GPU with a stall
+watchdog whose threshold is $\geq3\times$ the epoch wall time.
+
+\paragraph{Seeds.} Split seed 17 (and three seeds for the split robustness check); PointNet training seed 17;
+bootstrap seed 0 with 2,000 resamples; ppl sampling seed 17.
+
+\paragraph{Commands.} Each Supplementary Data file lists its producing command in the manifest
+(\S S14). The main entry points are:
+\footnotesize
+\begin{verbatim}
+python bench/benchmark_card.py --split ... --struct-hits tmp_chains_tm.m8
+python bench/make_v6.py --split split_v5.json --tm tmp_chains_tm.m8
+python bench/eval_struct_mask.py --thr 0.7 --mode split --b runs_b_geo2 --out perq.npz
+python bench/conditional_rate.py --gpu 1
+python bench/s3_partial_placebo.py --gpu 1
+python bench/dual_half.py --gpu 1
+python bench/esm_ppl_audit.py ppl --query-only --lib-sample 2000
+python sig/stats_final.py
+\end{verbatim}
+\normalsize
+
+\paragraph{Known pitfalls.} (1) The corpus encodes atoms as element+ordinal (\texttt{GNa}=N,
+\texttt{GCb}=CA, \texttt{GCc}=C, \texttt{GOd}=O, \ldots), not as PDB atom names; the chain-PDB export maps
+the first four atoms of each residue to N/CA/C/O (0.002\% of 223,939 residues deviate). (2) A one-column
+shift in PDB formatting makes Foldseek discard every chain as ``too short''. (3) Under the structure--ligand-controlled split the library must
+be $\{\text{train},\text{val}\}$; \texttt{excluded} complexes are neither trained on nor searchable.
+(4) Per-query dumps carry \texttt{case/site}; any regrouping must use them rather than re-deriving query
+order. (5) The sequence-search file uses \texttt{case|CHAIN} identifiers while chain structures use
+\texttt{case\_CHAIN}; joins must convert one separator. (6) A stall watchdog must be set from the write
+period, not the total runtime: a 2,400 s threshold killed a run whose first checkpoint was written at
+2,530 s.
+
+% =====================================================================
+\section*{SI Note S14. Data and code availability}
+\addcontentsline{toc}{section}{SI Note S14. Data and code availability}
+
+The reference corpus, split files, benchmark reports, per-query metrics, statistical tests and all analysis
+scripts are provided as Supplementary Data \textbf{SD1--SD14}. The mapping is:
+
+\begin{longtable}{@{}p{1.5cm}p{5.6cm}p{7.2cm}@{}}
+\toprule
+ID & content & notes \\
+\midrule
+SD1 & split definitions (\texttt{split\_v5}, \texttt{split\_v6}, \texttt{placebo\_p1},
+\texttt{placebo\_p1rank}) & JSON, label per complex; md5 in SD13 \\
+SD2 & per-query metrics & 1,263 rows $\times$ 24 columns (complex, site, CCD, class, R@1/AUC for Histogram/PointNet/ESM-2/Histogram+PointNet/PointNet+ESM-2
+under the sequence-controlled and structure--ligand-controlled splits) \\
+SD3 & benchmark reports & \texttt{BENCHMARK\_CARD\_\{v3,v5,v6\}.md/.json} \\
+SD4 & mask footprints & removed pairs, positives, affected queries \\
+SD5 & coverage-matched deletion control pair list & same-CCD pairs removed by the coverage-matched arm \\
+SD6 & significance per pair & gzip TSV, $p$ and $E$ for 52,991 reranking pairs at $N_{\mathrm{lib}}$=11,934 \\
+SD7 & chain pseudo-perplexities & 4,173 rows (chain, mean log-probability, length) \\
+SD8 & statistical tests & 90 rows (scope, setting, method, metric, $n$, clusters, $\Delta$, CI, $p$, $q$) \\
+SD9 & held-out two-half results & 2 halves $\times$ 3 libraries $\times$ 5 methods \\
+SD10 & external scorer results & PPS-align and TM-align evaluation JSON \\
+SD11 & rates, strata and external validity & per-method complex- and pair-level rates; ligand-class strata; supervised sequence control; full TOUGH-M1 AUCs \\
+SD12 & analysis code & 37 scripts; see Appendix B \\
+SD13 & checksums & size and md5 of every file above \\
+SD14 & membership test & per-chain UniRef50 membership (strict/loose), pocket strata, gzipped m8 \\
+\bottomrule
+\end{longtable}
+
+\noindent\textbf{Statement.} The structure--ligand-controlled split is derived from a given test set and is therefore test-set dependent. What is provided is the
+procedure, the hit tables and the thresholds, not a ``fixed unbiased dataset''. The membership-level
+UniRef50 search is reported in SI Note S11 and SD14.
+
+% =====================================================================
+\begin{table}[t]
+\centering\small
+\caption{Structural-similarity stratification within a fixed query set (primary split), with before and after denoting the sequence-controlled and structure--ligand-controlled splits, respectively; queries are binned by the maximal TM to a same-ligand
+library pocket. $n$ is the number of queries in the bin; the 0.9--1.0 bin ($n=5$) is omitted.}
+\label{tab:similarity-stratification}
+\begin{tabular}{lrrcrr}
+\toprule
+residual TM (same CCD) & $n$ & ESM-2 before & ESM-2 after & $\Delta$ESM-2 & PointNet before / after \\
+\midrule
+0--0.5 & 641 & 0.094 & 0.085 & \textbf{$-0.009$} & 0.150 / 0.150 \\
+0.5--0.7 & 251 & 0.171 & 0.076 & \textbf{$-0.096$} & 0.116 / 0.147 \\
+0.7--0.9 & 366 & \textbf{0.511} & 0.077 & \textbf{$-0.434$} & 0.276 / 0.224 \\
+\midrule
+\multicolumn{3}{l}{Spearman(residual TM, $\Delta$ESM-2)} & \multicolumn{2}{r}{\textbf{$-0.485$}} & \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[t]
+\centering\footnotesize
+\setlength{\tabcolsep}{3pt}
+\caption{R@1 for three evaluation schemes $\times$ four library settings. Before and after denote the sequence-controlled and structure--ligand-controlled splits, respectively. $n$ is the number of queries with at
+least one positive after masking (Histogram/PointNet/Histogram+PointNet); ESM-2 and PointNet+ESM-2 have 5 fewer queries because of ESM truncation. Paired
+differences in the text use only queries common to both settings (1,257 for split, 657 for the cross-fold holdout).}
+\label{tab:scope}
+\begin{tabular}{llrrrrrr}
+\toprule
+evaluation scheme & library setting & $n$ & Hist. & PointNet & ESM-2 & Hist.+PN & PN+ESM \\
+\midrule
+split & before & 1,272 & 0.096 & 0.180 & \textbf{0.232} & 0.185 & 0.192 \\
+split & before + TM$\geq$0.7 mask & 1,268 & 0.093 & 0.170 & 0.134 & 0.177 & 0.180 \\
+split & before + TM$\geq$0.5 mask & 1,264 & 0.093 & 0.165 & 0.093 & 0.173 & 0.175 \\
+split & \textbf{after} & 1,262 & 0.078 & 0.170 & \textbf{0.080} & 0.173 & 0.177 \\
+domain/chain-separated & before & 1,272 & 0.095 & 0.180 & \textbf{0.237} & 0.184 & 0.192 \\
+domain/chain-separated & before + TM$\geq$0.7 mask & 1,268 & 0.092 & 0.170 & 0.140 & 0.177 & 0.180 \\
+domain/chain-separated & before + TM$\geq$0.5 mask & 1,264 & 0.093 & 0.165 & 0.100 & 0.172 & 0.175 \\
+domain/chain-separated & \textbf{after} & 1,262 & 0.078 & 0.169 & \textbf{0.086} & 0.171 & 0.177 \\
+cross-fold holdout & before & 667 & 0.088 & 0.172 & \textbf{0.145} & 0.195 & 0.186 \\
+cross-fold holdout & before + TM$\geq$0.7 mask & 666 & 0.086 & 0.165 & 0.102 & 0.186 & 0.185 \\
+cross-fold holdout & before + TM$\geq$0.5 mask & 662 & 0.086 & 0.165 & 0.080 & 0.186 & 0.183 \\
+cross-fold holdout & \textbf{after} & 662 & 0.076 & 0.190 & \textbf{0.079} & 0.171 & 0.192 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The analysis code is available at \url{https://github.com/realbigws/Pocket_Retrieval_Audit}.
+The same package is archived at Zenodo under \url{https://doi.org/10.5281/zenodo.25030929}; files
+are restricted until publication, and an access link is available to editors and reviewers.
+
+\section*{Supplementary Tables}
+\addcontentsline{toc}{section}{Supplementary Tables}
+
+\begin{table}[h]
+\centering\small
+\caption{Leakage channels: parameters and retained hits.}
+\label{tab:channels}
+\begin{tabular}{@{}p{2.2cm}p{7.4cm}p{4.4cm}@{}}
+\toprule
+channel & search & retained \\
+\midrule
+sequence & mmseqs2, \texttt{-{}-min-seq-id 0.2 -c 0.8 -{}-cov-mode 0 -s 7.5 -e 1e-3} & 361,877 hits \\
+structure & Foldseek/TM-align, \texttt{-{}-alignment-type 1 -{}-tmscore-threshold 0.4 -{}-max-seqs 300} & 55,125 hits \\
+ligand & CCD identity; Morgan (r=2, 2048 bits) Tanimoto over 52,296 CCD & positives + graded labels \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[h]
+\centering\small
+\caption{Masks and their footprint. Before and after denote the sequence-controlled and structure--ligand-controlled splits, respectively. Structural rows are per-query masks; the ``positive fraction'' is
+relative to all same-CCD pairs.}
+\label{tab:masks}
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{@{}p{3.2cm}p{2.2cm}rrrr@{}}
+\toprule
+mask & evaluation scheme & removed pairs & of all & of positives & queries \\
+\midrule
+domain+chain & before & 5,505 & 0.034\% & 0.28\% & 169/1,273 \\
+domain+chain & after & 4,755 & 0.032\% & 0.26\% & 159/1,263 \\
+structural $\tau$=0.7 & before & 2,307 & 0.014\% & 1.04\% & 376/1,273 \\
+structural $\tau$=0.5 & before & 5,614 & 0.035\% & 2.53\% & 631/1,273 \\
+structural $\tau$=0.7 & domain/chain & 2,290 & 0.014\% & 1.04\% & 376/1,268 \\
+structural $\tau$=0.5 & domain/chain & 5,581 & 0.035\% & 2.53\% & 631/1,264 \\
+structural $\tau$=0.7 & after & 0 & 0 & 0 & 0 \\
+structural $\tau$=0.5 & after & 238 & 0.0016\% & 0.138\% & 21/1,263 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[h]
+\centering\small
+\caption{Library-size-corrected significance at $N_{\mathrm{lib}}=11{,}934$. ``Positive share'' is
+precision among selected pairs, not recall (coverage at $E\leq1$ is 2.1\%); BH is computed on $p$.}
+\label{tab:evalue}
+\begin{tabular}{@{}lrrrr@{}}
+\toprule
+criterion & equivalent score & pairs selected & positive share & false-positive rate \\
+\midrule
+$E\leq10$ & $\approx$0.706 & 656 & 48.9\% & 0.69\% \\
+$E\leq1$ & $\approx$0.823 & 142 & 71.1\% & 0.085\% \\
+$E\leq0.1$ & $\approx$0.941 & 1 & --- & $<$0.01\% \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[h]
+\centering\small
+\caption{The 90-test family: summary and headline effects (complex-level cluster bootstrap, BH over the
+family).}
+\label{tab:statistics}
+\begin{tabular}{@{}llrrrr@{}}
+\toprule
+evaluation scheme & method/metric & $\Delta$ & 95\% CI & $q$ & $n$ \\
+\midrule
+\multicolumn{6}{@{}l}{Family: 90 tests; 62 at $p<0.05$; 56 at $q<0.05$.}\\
+\midrule
+split & ESM-2 / R@1 & $-0.152$ & [$-0.193$,$-0.117$] & $<0.001$ & 1,257 \\
+split & ESM-2 / AUC & $+0.006$ & [$-0.002$,$+0.014$] & 0.17 & 1,257 \\
+split & PointNet / R@1 & $-0.010$ & [$-0.040$,$+0.020$] & 0.55 & 1,262 \\
+split & PointNet / AUC & $+0.005$ & [$-0.006$,$+0.016$] & 0.40 & 1,262 \\
+split & Histogram / R@1 & $-0.018$ & [$-0.029$,$-0.009$] & $<0.001$ & 1,262 \\
+split & Histogram / AUC & $-0.018$ & [$-0.023$,$-0.012$] & $<0.001$ & 1,262 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[h]
+\centering\footnotesize
+\setlength{\tabcolsep}{3pt}
+\caption{External validation and downstream transfer.}
+\label{tab:external}
+\begin{tabular}{@{}p{0.26\linewidth}p{0.12\linewidth}p{0.58\linewidth}@{}}
+\toprule
+task & metric & result \\
+\midrule
+TOUGH-M1, atom construction (balanced subset) & AUC & ESM-2 0.747 / Hist. 0.725 / PointNet 0.599 / composition 0.694 / size 0.555 / PPS 0.543 \\
+TOUGH-M1, full list (1,051,677 scored pairs) & AUC & ESM-2 0.773 / Hist. 0.733 / PointNet 0.608 / composition 0.695 / size 0.559 \\
+TOUGH-M1, residue construction (balanced subset) & AUC & Hist.+PN 0.760 / ESM-2 0.747 / Hist. 0.726 / PointNet 0.699 (+0.100) \\
+external scorers, fixed pool & $\Delta$R@1 & PPS-align $-0.176$ [$-0.218$,$-0.133$]; TM-align $-0.254$ [$-0.294$,$-0.215$] \\
+rigid registration (400) & ligand-centre error & 2.19~\AA{} (pocket RMSD 3.12~\AA, 0\% $<$2~\AA) \\
+RANSAC correspondence & $\geq$10 inliers & 0.5\% (2.5~\AA) / 4.5\% (4~\AA); near-homologue 70\% / 0.18~\AA \\
+non-rigid mapping & ligand-centre error & equivalent to shuffled chemistry (+0.09~\AA, CI includes 0) \\
+holo-pocket centroid reference & ligand-centre error & 1.79~\AA{} (holo-dependent reference; 80\% $<$3~\AA); detector centroid 3.16~\AA \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[h]
+\centering\small
+\caption{Query-side pseudo-perplexity stratification (R@1). Before and after denote the sequence-controlled and structure--ligand-controlled splits, respectively; Q1 = lowest perplexity (most familiar);
+ESM-2$-$PointNet is the paired gap on the sequence-controlled split. Extreme-quartile difference: $+.096$ [$-.019$,$+.202$].}
+\label{tab:ppl}
+\begin{tabular}{@{}lrrrrr@{}}
+\toprule
+quartile & $n$ & ESM-2 before & ESM-2 after & PointNet before & ESM-2$-$PointNet \\
+\midrule
+Q1 & 317 & 0.249 & 0.098 & 0.158 & $+0.091$ \\
+Q2 & 313 & 0.275 & 0.083 & 0.163 & $+0.112$ \\
+Q3 & 313 & 0.233 & 0.070 & 0.217 & $+0.016$ \\
+Q4 & 314 & 0.172 & 0.070 & 0.175 & $-0.003$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[h]
+\centering\small
+\caption{Held-out two-half replication (R@1). The held-out control never saw the evaluated queries.}
+\label{tab:dualhalf}
+\begin{tabular}{@{}llrrrrr@{}}
+\toprule
+half & library & ESM-2 & PointNet & Histogram & Hist.+PN & PN+ESM \\
+\midrule
+0 (679 q) & sequence-controlled & 0.241 & 0.162 & 0.081 & 0.171 & 0.189 \\
+         & same-half & 0.070 & 0.135 & 0.062 & 0.156 & 0.161 \\
+         & held-out & 0.089 & 0.138 & 0.075 & 0.166 & 0.165 \\
+\midrule
+1 (594 q) & sequence-controlled & 0.222 & 0.200 & 0.113 & 0.200 & 0.195 \\
+         & same-half & 0.088 & 0.177 & 0.110 & 0.193 & 0.171 \\
+         & held-out & 0.090 & 0.184 & 0.096 & 0.197 & 0.178 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[h]
+\centering
+\includegraphics[width=\linewidth]{figs/figS1_membership.pdf}
+\caption{Membership-level test. \textbf{a}, ESM-2 R@1 before and after structure--ligand control for strict
+and loose members and for non-members; bars are means with complex-level cluster-bootstrap 95\% CIs, and $n$
+is the number of queries. \textbf{b}, Change in R@1 after relative to before, with 95\% CI. All four groups show
+decreases; the excess among members is not significant (strict: $-0.032$ [$-0.147$, $+0.078$]).}
+\label{fig:S1}
+\end{figure}
+
+\begin{table}[h]
+\centering\small
+\caption{Membership-level test against UniRef50. \emph{Strict}: $\geq$99\% identity over $\geq$90\% of
+the query; \emph{loose}: $\geq$90\% over $\geq$80\%. Difference = members minus non-members, with a
+complex-level bootstrap interval.}
+\label{tab:membership}
+\begin{tabular}{@{}llrrrr@{}}
+\toprule
+criterion & group & $n$ & ESM-2 before & $\Delta$ESM-2 & difference \\
+\midrule
+strict & members & 182 & 0.254 & $-0.182$ [$-0.287$,$-0.076$] & $-$0.032 [$-$0.147,$+$0.078] \\
+       & non-members & 1,081 & 0.229 & $-0.147$ [$-0.189$,$-0.108$] & \\
+\midrule
+loose  & members & 861 & 0.253 & $-0.174$ [$-0.227$,$-0.125$] & $-$0.069 [$-$0.142,$+$0.005] \\
+       & non-members & 402 & 0.189 & $-0.104$ [$-0.160$,$-0.058$] & \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[h]
+\centering\small
+\caption{Sample sizes. Before and after denote the sequence-controlled and structure--ligand-controlled splits, respectively. ``Evaluable'' = queries with at least two same-CCD positives in that library;
+``valid'' = finite R@1; ``paired'' = queries also present in the sequence-controlled split evaluation (denominator for paired
+differences); ``clusters'' = distinct complexes resampled by the bootstrap.}
+\label{tab:n}
+\begin{tabular}{@{}llrrrr@{}}
+\toprule
+setting & method & evaluable & valid & paired & clusters \\
+\midrule
+before & Histogram & 1,273 & 1,272 & 1,272 & 542 \\
+before & PointNet & 1,273 & 1,272 & 1,272 & 542 \\
+before & ESM-2 & 1,273 & 1,267 & 1,267 & 542 \\
+before & Hist.+PN & 1,273 & 1,272 & 1,272 & 542 \\
+before & PN+ESM & 1,273 & 1,267 & 1,267 & 542 \\
+TM$\geq$0.7 mask & Histogram & 1,268 & 1,268 & 1,268 & 540 \\
+TM$\geq$0.7 mask & PointNet & 1,268 & 1,268 & 1,268 & 540 \\
+TM$\geq$0.7 mask & ESM-2 & 1,268 & 1,268 & 1,268 & 540 \\
+TM$\geq$0.7 mask & Hist.+PN & 1,268 & 1,268 & 1,268 & 540 \\
+TM$\geq$0.7 mask & PN+ESM & 1,268 & 1,268 & 1,268 & 540 \\
+TM$\geq$0.5 mask & Histogram & 1,264 & 1,264 & 1,264 & 539 \\
+TM$\geq$0.5 mask & PointNet & 1,264 & 1,264 & 1,264 & 539 \\
+TM$\geq$0.5 mask & ESM-2 & 1,264 & 1,264 & 1,264 & 539 \\
+TM$\geq$0.5 mask & Hist.+PN & 1,264 & 1,264 & 1,264 & 539 \\
+TM$\geq$0.5 mask & PN+ESM & 1,264 & 1,264 & 1,264 & 539 \\
+after & Histogram & 1,263 & 1,262 & 1,262 & 537 \\
+after & PointNet & 1,263 & 1,262 & 1,262 & 537 \\
+after & ESM-2 & 1,263 & 1,257 & 1,257 & 537 \\
+after & Hist.+PN & 1,263 & 1,262 & 1,262 & 537 \\
+after & PN+ESM & 1,263 & 1,257 & 1,257 & 537 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[h]
+\centering\small
+\caption{Macro-averaged R@1 and AUC over ligand classes with $n\geq20$. Before and after denote the sequence-controlled and structure--ligand-controlled splits, respectively. The set-level numbers are
+in Table~2a of the main text. The reversal is not an aggregation artefact: ESM-2 still falls from .248 to
+.086 and PointNet stays near .18. Macro-averaging uses the four classes in the released metadata (druglike, cofactor,
+metal, glycan) plus unclassified.}
+\label{tab:macro}
+\begin{tabular}{@{}llrrr@{}}
+\toprule
+setting & method & classes & macro R@1 & macro AUC \\
+\midrule
+before & Histogram & 5 & 0.101 & 0.587 \\
+before & PointNet & 5 & 0.199 & 0.774 \\
+before & ESM-2 & 5 & 0.248 & 0.613 \\
+before & Hist.+PN & 5 & 0.221 & 0.745 \\
+before & PN+ESM & 5 & 0.221 & 0.775 \\
+TM$\geq$0.7 mask & Histogram & 5 & 0.098 & 0.572 \\
+TM$\geq$0.7 mask & PointNet & 5 & 0.192 & 0.769 \\
+TM$\geq$0.7 mask & ESM-2 & 5 & 0.127 & 0.600 \\
+TM$\geq$0.7 mask & Hist.+PN & 5 & 0.216 & 0.735 \\
+TM$\geq$0.7 mask & PN+ESM & 5 & 0.211 & 0.771 \\
+TM$\geq$0.5 mask & Histogram & 5 & 0.098 & 0.566 \\
+TM$\geq$0.5 mask & PointNet & 5 & 0.173 & 0.767 \\
+TM$\geq$0.5 mask & ESM-2 & 5 & 0.077 & 0.596 \\
+TM$\geq$0.5 mask & Hist.+PN & 5 & 0.213 & 0.732 \\
+TM$\geq$0.5 mask & PN+ESM & 5 & 0.208 & 0.770 \\
+after & Histogram & 5 & 0.085 & 0.568 \\
+after & PointNet & 5 & 0.176 & 0.780 \\
+after & ESM-2 & 5 & 0.086 & 0.624 \\
+after & Hist.+PN & 5 & 0.204 & 0.735 \\
+after & PN+ESM & 5 & 0.204 & 0.785 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[h]
+\centering\small
+\caption{Checksums of the principal artefacts (full list in SD13).}
+\label{tab:checksums}
+\begin{tabular}{@{}ll@{}}
+\toprule
+artefact & md5 \\
+\midrule
+\texttt{split\_v5.json} & \texttt{13ab8585e44e2fff6a0522b7caebdaff} \\
+\texttt{split\_v6.json} & \texttt{3a5f2c87b320c5cb55cbfd331510ca28} \\
+\texttt{placebo\_p1.json} & see SD1/SD13 \\
+\texttt{tmp\_chains\_tm.m8} & \texttt{4ca9e080fcdb63c836d17a4666ba088e} \\
+\texttt{runs\_b\_geo2v6/pointnet.pt} & \texttt{5837914ffd9d0f5b6b0cedf3993158ce} \\
+\texttt{esm\_ppl\_chains\_plus\_targets.json} & see SD7/SD13 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section*{Appendix A. Data dictionaries}
+\addcontentsline{toc}{section}{Appendix A. Data dictionaries}
+
+\fontsize{7}{8.5}\selectfont
+\begin{longtable}{@{}p{0.9cm}p{2.5cm}p{7.0cm}p{4.2cm}@{}}
+\toprule
+ID & format & fields & notes \\
+\midrule
+SD1 & JSON & object \texttt{\{case: label\}}, labels \texttt{train}/{}\texttt{val}/{}\texttt{test}/{}\texttt{excluded}%
+/{}\texttt{excluded\_p1}/{}\texttt{excluded\_p1rank} & one file per split; complexes are four-character PDB IDs \\
+SD2 & CSV & \texttt{case,\allowbreak site,\allowbreak ccd,\allowbreak cls}, then \texttt{\{A,B,C,AB,BC\}\_\{R1,AUC\}\_\{v5,v6\}} (24 columns) &
+empty AUC = query has one class only; empty R1 = ESM truncation \\
+SD3 & JSON/MD & \texttt{pockets,\allowbreak cases,\allowbreak split\_counts,\allowbreak split\_cases,\allowbreak composition,\allowbreak top\_ccd,\allowbreak leakage\{p50,\allowbreak p90,\allowbreak p99,\allowbreak max,\allowbreak ge20,\allowbreak ge30,\allowbreak ge40,\allowbreak ge50,\allowbreak note\},\allowbreak unit\_coverage,\allowbreak fold\_coverage,\allowbreak md5,\allowbreak hits,\allowbreak units,\allowbreak struct\{0.5,0.7,0.9\}\{prot,lig\}} & \texttt{max=null} means no hit at $\geq$20\% identity and $\geq$0.8 coverage \\
+SD4 & TSV & \texttt{mask, scope, removed\_pairs, removed\_fraction, removed\_positives, positive\_fraction, affected\_queries} & footprint of each mask \\
+SD5 & CSV & \texttt{arm, matched\_to\_excluded, case, cov\_excluded, cov\_case, cls, npockets} & coverage-matched deletion control selection \\
+SD6 & TSV.gz & \texttt{qi, ci, PPS, qsize, tsize, same, p\_emp, p\_gumbel, E\_emp\_90276, E\_gum\_90276, E\_gum\_12601, E\_gum\_11934} & per-pair statistics for 52,991 reranking pairs \\
+SD7 & TSV & \texttt{chain, mean\_logp, length} & masked-marginal pseudo-perplexity, $K=12$, truncation 512 \\
+SD8 & CSV & \texttt{scope, setting, method, metric, n, n\_case, delta, ci\_lo, ci\_hi, p, q\_bh} & 90-test family with BH $q$ \\
+SD9 & TSV & \texttt{half, library, method, R1, AUC, n} & held-out two-half results \\
+SD10 & JSON & \texttt{scores, n\_pairs, n\_queries, res\{method\}\{v5,\allowbreak v6,\allowbreak dR1\_ci,\allowbreak dAUC\_ci\}} & external scorers, fixed candidate pool \\
+SD11 & JSON & conditional rates (\texttt{arms\{arm\}\{method\}\{nq,correct\_v5,}\allowbreak\texttt{removed,cond\_rate,...\}}), pair-level rates and class strata, supervised sequence control, \texttt{v1\_exact} transitions, \texttt{s3\_partial} arm, full TOUGH-M1 AUCs & companion to SI Notes S4 and S9 \\
+SD12 & Python & 37 scripts; see Appendix B & no binary dependencies beyond the released environment \\
+SD13 & TSV & \texttt{file, bytes, md5} & 82 entries; SD13 itself not listed \\
+SD14 & JSON/TSV.gz & \texttt{chain\_membership} (chain$\to$target, identity, coverage, strict, loose), \texttt{pocket\_strat}, \texttt{target\_side\_and\_matching}, \texttt{hits\_vs\_uniref50.m8.gz} & membership test against UniRef50 2026\_04 \\
+\bottomrule
+\end{longtable}
+\normalsize
+
+\section*{Appendix B. Code inventory}
+\addcontentsline{toc}{section}{Appendix B. Code inventory}
+
+\small
+\begin{longtable}{@{}p{5.2cm}p{4.8cm}p{6.0cm}@{}}
+\toprule
+script & role & input $\to$ output (runtime) \\
+\midrule
+\texttt{benchmark\_card.py} & benchmark report per split & split + hits $\to$ report JSON/MD (seconds) \\
+\texttt{make\_v6.py} & structure--ligand control & sequence-controlled split + TM hits $\to$ structure--ligand-controlled split (seconds) \\
+\texttt{struct\_audit.py} & TM distributions & chain PDBs + hits $\to$ audit JSON (minutes) \\
+\texttt{stratify.py} & identity/TM binning & per-query results $\to$ bins (seconds) \\
+\texttt{leak\_dose.py} & structural-similarity stratification & per-query dumps + TM $\to$ bins (seconds) \\
+\texttt{eval\_struct\_mask.py} & per-query structural masks & data + split + TM $\to$ metrics (minutes) \\
+\texttt{conditional\_rate.py} & conditional rates and transitions & data + split $\to$ JSON (1 min) \\
+\texttt{v1\_exact.py} & exact $1\to0$/$0\to1$ counts & data + split $\to$ JSON (1 min) \\
+\texttt{s3\_partial\_placebo.py} & frequent-target deletion analysis & data + TM $\to$ JSON (1 min) \\
+\texttt{dual\_half.py} & held-out two-half design & data + TM $\to$ JSON (3 min) \\
+\texttt{esm\_ppl\_audit.py} & pseudo-perplexity and stratification & sequences $\to$ ppl + strata (45 min GPU) \\
+\texttt{ppl\_targets.py} & target-chain ppl & sequences $\to$ ppl (5 min GPU) \\
+\texttt{p1c\_closure.py} & target-side strata & ppl + per-query $\to$ JSON (2 min) \\
+\texttt{esm\_membership.py} & UniRef50 membership and strata & m8 + per-query $\to$ JSON (seconds) \\
+\texttt{null\_model.py} & stratified null, Gumbel, E-value & null pairs + scores $\to$ thresholds (1 min) \\
+\texttt{stats\_final.py} & cluster bootstrap and BH & per-query dumps $\to$ 90-test table (2 min) \\
+\texttt{eval\_graded.py} & graded evaluation & data + split + models $\to$ per-query npz (1 min GPU) \\
+\texttt{eval\_v3\_cross.py} & cross-scheme evaluation & data + split $\to$ metrics (1 min) \\
+\texttt{run\_tm\_pairs.py} & TM-align over fixed pairs & pairwise PDB lists $\to$ scores (6 s) \\
+\texttt{external\_eval.py} & PPS/TM evaluation & score file $\to$ metrics + CI (seconds) \\
+\texttt{make\_figs.py} & main figures & JSON tables $\to$ PDF/PNG/SVG (seconds) \\
+\texttt{b\_seed\_spread.py} & PointNet seed spread & checkpoints + data $\to$ JSON (2 min) \\
+\texttt{membership\_target\_side.py} & target-side membership, matched comparison & membership + per-query $\to$ JSON (seconds) \\
+\texttt{pair\_level\_rate.py} & pair- and complex-level conditional rates & data + TM $\to$ JSON (1 min GPU) \\
+\texttt{pair\_level\_bydrug.py} & class-stratified pair-level rates & data + TM $\to$ JSON (3 min GPU) \\
+\texttt{supervised\_c.py} & SupCon head on frozen ESM, seed spread & embeddings + split $\to$ JSON (8 min GPU) \\
+\texttt{supervised\_c\_pair.py} & same head, pair-level rates & embeddings + TM $\to$ JSON (10 min GPU) \\
+\texttt{tough\_full.py} & full TOUGH-M1 AUCs & lists + pocket vectors $\to$ JSON (4 min) \\
+\texttt{tough\_full\_ci.py} & TOUGH cluster bootstrap & pairs + vectors $\to$ JSON (12 min) \\
+\texttt{druglike\_strata.py} & ligand-class strata & per-query npz $\to$ table (seconds) \\
+\texttt{p1c\_ci\_class.py} & class-matched reweighting & strata + class $\to$ JSON (seconds) \\
+\texttt{diag\_supc\_v6.py} & supervised-ESM-2 library/training decomposition & embeddings + splits $\to$ JSON (5 min GPU) \\
+\texttt{diag\_tm\_coverage.py} & TM-map coverage and positive-pair counts & TM map + embeddings $\to$ text (3 min) \\
+\texttt{tough\_overlap\_sens.py} & TOUGH AUC without PointNet-training chains & lists + vectors $\to$ JSON (4 min) \\
+\texttt{b\_datloss\_control.py} & size-matched retraining control for PointNet & data + splits $\to$ JSON (3 min GPU) \\
+\texttt{b\_datloss\_control\_draws.py} & size-matched control over ten independent deletion draws & data + splits $\to$ JSON (30 min GPU) \\
+\texttt{pair\_level\_paired.py} & paired denominators for 51\% vs 8--14\% & embeddings + TM $\to$ JSON (5 min GPU) \\
+\texttt{b\_datloss\_control\_draws.py} & ten random-deletion draws for the PointNet control & data + splits $\to$ JSON (20 min GPU) \\
+\bottomrule
+\end{longtable}
+\normalsize
+
+\noindent Runtimes are on one V100-32GB (or 48 CPU threads where no GPU is needed); the full pipeline from
+released per-query metrics to every table in this document runs in minutes.
+
+\section*{Appendix C. Checksums of key artefacts}
+\addcontentsline{toc}{section}{Appendix C. Checksums of key artefacts}
+
+Table~\ref{tab:checksums} lists MD5 checksums for the principal artefacts.
+The supplementary data package also includes \texttt{SD13\_checksums.tsv}, which records the size and
+MD5 of every file.
+
+\begin{thebibliography}{8}
+
+\bibitem{mmseqs2_2017}
+Steinegger, M. \& S{\"o}ding, J. {MMseqs2} enables sensitive protein sequence searching
+for the analysis of massive data sets. \emph{Nat. Biotechnol.} \textbf{35}, 1026--1028
+(2017).
+
+\bibitem{foldseek2024}
+van Kempen, M. et al. Fast and accurate protein structure search with {Foldseek}.
+\emph{Nat. Biotechnol.} \textbf{42}, 243--246 (2024).
+
+\bibitem{tmalign2005}
+Zhang, Y. \& Skolnick, J. {TM-align}: a protein structure alignment algorithm based on
+the {TM}-score. \emph{Nucleic Acids Res.} \textbf{33}, 2302--2309 (2005).
+
+\bibitem{tmscore_sig2010}
+Xu, J. \& Zhang, Y. How significant is a protein structure similarity with {TM}-score =
+0.5? \emph{Bioinformatics} \textbf{26}, 889--895 (2010).
+
+\bibitem{toughm1_2018}
+Govindaraj, R. G. \& Brylinski, M. Comparative assessment of strategies to identify
+similar ligand-binding pockets in proteins. \emph{BMC Bioinformatics} \textbf{19}, 91
+(2018).
+
+\bibitem{ppsalign}
+{Zhang Lab}. {PPS-align}: a protein pocket structural alignment server.
+\url{https://zhanggroup.org/PPS-align/} (2020; accessed December 2026).
+
+\bibitem{apoc2013}
+Gao, M. \& Skolnick, J. {APoc}: large-scale identification of similar protein pockets.
+\emph{Bioinformatics} \textbf{29}, 597--604 (2013).
+
+\bibitem{fpocket2009}
+Le Guilloux, V., Schmidtke, P. \& Tuff{\'e}ry, P. fpocket: an open source platform for
+ligand pocket detection. \emph{BMC Bioinformatics} \textbf{10}, 168 (2009).
+
+\end{thebibliography}
+
+\end{document}

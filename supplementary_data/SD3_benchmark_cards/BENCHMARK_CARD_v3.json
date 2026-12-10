@@ -1,0 +1,136 @@
+{
+ "pockets": 14662,
+ "cases": 6000,
+ "split_counts": {
+  "train": 10727,
+  "val": 2067,
+  "test": 1868
+ },
+ "split_cases": {
+  "train": 4317,
+  "val": 822,
+  "test": 861
+ },
+ "composition": {
+  "train": {
+   "druglike": 6846,
+   "cofactor": 2598,
+   "metal_cluster": 756,
+   "glycan": 301,
+   "NA": 226
+  },
+  "val": {
+   "druglike": 1481,
+   "cofactor": 324,
+   "glycan": 104,
+   "metal_cluster": 98,
+   "NA": 60
+  },
+  "test": {
+   "druglike": 1122,
+   "cofactor": 372,
+   "metal_cluster": 279,
+   "glycan": 51,
+   "NA": 44
+  }
+ },
+ "top_ccd": {
+  "train": [
+   [
+    "FAD",
+    542
+   ],
+   [
+    "HEM",
+    484
+   ],
+   [
+    "ADP",
+    412
+   ],
+   [
+    "NAD",
+    365
+   ],
+   [
+    "ATP",
+    278
+   ]
+  ],
+  "val": [
+   [
+    "GSH",
+    142
+   ],
+   [
+    "ATP",
+    74
+   ],
+   [
+    "CAP",
+    70
+   ],
+   [
+    "ADP",
+    56
+   ],
+   [
+    "HEM",
+    48
+   ]
+  ],
+  "test": [
+   [
+    "HEM",
+    214
+   ],
+   [
+    "FAD",
+    75
+   ],
+   [
+    "ADP",
+    62
+   ],
+   [
+    "HEC",
+    58
+   ],
+   [
+    "ATP",
+    38
+   ]
+  ]
+ },
+ "leakage": {
+  "p50": 0.2625,
+  "p90": 1.0,
+  "p99": 1.0,
+  "max": 1.0,
+  "ge20": 0.541220556745182,
+  "ge30": 0.4785867237687366,
+  "ge40": 0.4063169164882227,
+  "ge50": 0.3490364025695932
+ },
+ "unit_coverage": 0.7178800856531049,
+ "fold_coverage": 0.5519271948608137,
+ "md5": {
+  "split": "b4d1cf80aa96f25cbf761ed38f3c2125"
+ },
+ "hits": "/tmp/all02.tsv",
+ "units": "domain_split/pocket_domain_units.json",
+ "struct": {
+  "0.5": {
+   "prot": 0.892933618843683,
+   "lig": 0.4014989293361884
+  },
+  "0.7": {
+   "prot": 0.8238758029978587,
+   "lig": 0.35867237687366166
+  },
+  "0.9": {
+   "prot": 0.5182012847965739,
+   "lig": 0.21466809421841543
+  }
+ }
+}

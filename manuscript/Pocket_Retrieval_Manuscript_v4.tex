@@ -1,0 +1,840 @@
+% Pocket-retrieval manuscript; terminology-standardised submission draft.
+% Build: pdflatex (twice); references are embedded below.
+% Figures: figs/*.pdf
+
+\documentclass[11pt]{article}
+\usepackage[margin=2.4cm]{geometry}
+\usepackage{graphicx,booktabs,amsmath,amssymb,siunitx}
+\usepackage[hidelinks]{hyperref}
+\usepackage[numbers,sort&compress]{natbib}
+\usepackage{caption}
+\captionsetup{font=small,labelfont=bf}
+\setlength{\emergencystretch}{2.5em}
+
+\title{Structural near-duplicates confound top-1 rankings in protein pocket retrieval}
+\author{Sheng Wang\\[2pt]
+{\small Shanghai Zelixir Biotech, Shanghai, China}\\[2pt]
+{\small \texttt{wangsheng@zelixir.com}}}
+\date{}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+\noindent
+Overlap between the search library and training corpus can confound pocket-retrieval benchmarks because
+similar entries may represent training contamination or test-time answer availability. We audited sequence,
+structural and ligand redundancy in 6,000 holo protein--ligand complexes (14,662 pockets). After
+sequence-based splitting at 20\% identity, 49.3\% of test pockets retained a library match with
+TM$\geq$0.7, and 18.3\% retained such a match with the same ligand. Excluding 251 non-test complexes
+forming these pairs reduced top-1 recall (R@1) for a zero-shot ESM-2 sequence encoder from 0.232 to 0.080,
+whereas a supervised 3D encoder changed from 0.180 to 0.153 when only the library was changed, and to 0.170
+after retraining; within-query rank AUC changed little. Before
+exclusion, 51.0\% of the sequence encoder's correct top-1 hits were same-ligand near-duplicates at
+TM$\geq$0.7, compared with 8.3--13.5\% for the 3D encoder. Both encoders had near-zero R@1 on druglike
+ligands after exclusion.
+Structural redundancy can alter top-1 rankings and should be reported with sequence homology and full-list
+metrics.
+\end{abstract}
+
+\section{Introduction}
+
+Binding-pocket similarity searches connect a newly determined protein structure to related sites in structural
+databases. They are used to infer molecular function, identify templates for ligand transfer and prioritise
+candidates in virtual screening. Methods for this task differ in how they represent local geometry and
+chemistry, and include ProBiS \citep{probis2010}, APoc \citep{apoc2013}, G-LoSA \citep{glosa2016},
+PPS-align \citep{ppsalign} and DeeplyTough \citep{deeplytough2020}. Evaluation resources such as
+ProSPECCTs \citep{ehrt2018} and TOUGH-M1 \citep{toughm1_2018} have also made pairwise pocket
+comparison more systematic. Nevertheless, the relative performance of pocket-retrieval methods remains
+sensitive to the test ligands, the pocket definition, the dataset partition and the evaluation metric.
+
+Similarity between evaluation and training structures is a central part of this problem. ProSPECCTs showed
+that conclusions about binding-site comparison depend on benchmark composition and pocket construction
+\citep{ehrt2018}. PLINDER subsequently introduced similarity measurements at the protein, pocket, ligand
+and interaction levels, together with dataset partitions designed for specific protein--ligand prediction tasks
+\citep{plinder2024}. In all-atom structure prediction, FoldBench evaluates low-homology assemblies and
+reports how accuracy varies with similarity to the training data \citep{foldbench2025}. These studies make
+clear that a single sequence-identity cutoff does not describe all relevant forms of overlap.
+
+Pocket retrieval adds a further complication: the database searched at inference can overlap with, or be
+identical to, the corpus used for training. Two situations should therefore be distinguished. For a supervised
+retriever trained on benchmark complexes, a near-duplicate library entry may constitute training
+contamination. For an externally pretrained encoder, such as a protein language model, the same entry is
+available at search time but need not have been encountered during pretraining. The latter therefore concerns
+test-time availability of near-duplicate answers rather than contamination during pretraining. Both can raise measured accuracy, but they make different claims about
+the model and require different controls. More generally, redundancy and leakage are recognised sources
+of overoptimistic evaluation in scientific machine learning \citep{kapoor2023,lee2022}.
+
+Here we ask how these forms of redundancy affect pocket-retrieval rankings. We analyse a curated corpus of
+6,000 holo protein--ligand complexes (15,214 chains and 14,662 pockets) and measure query-to-library
+similarity through three channels: sequence identity from MMseqs2 \citep{mmseqs2_2017}, single-chain
+structural similarity from Foldseek with TM-align scoring \citep{foldseek2024,tmalign2005}, and ligand
+identity or Morgan-fingerprint similarity. We compare a handcrafted geometric descriptor, a supervised 3D
+PointNet encoder and a zero-shot ESM-2 sequence encoder \citep{esm2023}. Additional experiments match
+the supervision given to the sequence and 3D representations and test two external alignment scorers.
+Throughout, top-1 recall is evaluated alongside within-query rank AUC and other full-list metrics, because a
+single near-duplicate at rank 1 can affect these measures very differently.
+
+We find that a partition with essentially no detectable cross-split sequence homology retains substantial
+structural redundancy, including same-fold pockets binding the same ligand. Removing the corresponding
+non-test complexes reverses the top-1 ordering of the sequence and 3D encoders without materially changing
+their full-list ranking performance. We examine how this effect varies with structural similarity, ligand class,
+evaluation scheme and supervision, and assess its relevance to external pocket classification and ligand-template
+transfer. The accompanying release provides the audit procedures, split-specific similarity summaries and
+machine-readable benchmark reports needed to reproduce the analysis.
+
+\section{Results}
+
+\subsection{Sequence-controlled partitions retain structural and ligand redundancy}
+
+We curated 6,000 holo complexes from the Protein Data Bank (PDB), yielding 15,214 protein chains and
+14,662 pockets after structural processing and quality filtering (Methods; SI Note~S1). A pocket comprised
+all protein atoms in residues with at least one heavy atom within 6.5~\AA{} of the bound ligand; pockets with
+fewer than 20 residues were discarded. Ligands were identified by their Chemical Component Dictionary
+(CCD) code and grouped as druglike, cofactor, metal or glycan. Three representations were calculated for
+the same pocket inputs: a 900-dimensional pairwise-distance descriptor (hereafter Histogram),
+a PointNet encoder trained with supervised contrastive learning on cross-complex same-CCD pairs, and
+zero-shot ESM2-33-650M embeddings pooled over pocket residues (hereafter ESM-2) \citep{esm2023}. Figure~1 outlines the construction and
+evaluation workflow.
+
+We first compared a Pfam family-level split with a sequence-controlled split. For the sequence-controlled split,
+MMseqs2 edges at $\geq$20\% identity and $\geq$80\% coverage were combined with Pfam-family edges, and
+the resulting 1,188 connected components (largest component, 830 complexes) were assigned 80/10/10 to
+training, validation and test sets. In the Pfam split, 54.1\% of test pockets had a library chain at $\geq$20\% sequence
+identity; the corresponding fractions at $\geq$30\%, $\geq$40\% and $\geq$50\% identity were 47.9\%, 40.6\%
+and 34.9\%. The primary independent audit of the sequence-controlled split detected no such hits among 2,061 test pockets. A more
+sensitive search (\texttt{-s 9.5}) detected two (0.1\%), indicating that the partition was not solely a
+consequence of the primary search sensitivity (Table~\ref{tab:corpus}).
+
+Structural redundancy nevertheless remained common in the sequence-controlled split. Using Foldseek--TM-align to compare test and
+library chains, 76.8\% of test pockets had a library match with TM$\geq$0.5, and 30.7\% had such a match
+that bound the same ligand. At TM$\geq$0.7, the corresponding proportions were 49.3\% and 18.3\%
+(Table~\ref{tab:corpus}). We therefore derived the structure--ligand-controlled split by excluding every non-test complex participating in a
+cross-split pair with TM$\geq$0.7 and identical CCD. This removed 251 complexes (238 training and 13
+validation complexes; 667 pockets) from both model training and the search library. The resulting corpus
+contained 5,749 complexes and 13,995 pockets, with 1,263 evaluable test queries and 11,934 library pockets.
+An evaluable query was defined as a test pocket with at least two same-CCD library positives.
+
+By construction, the structure--ligand-controlled split contained no cross-split same-ligand pairs at TM$\geq$0.7. This does not make it free of
+structural redundancy: 11.1\% of test pockets retained a same-ligand neighbour at TM$\geq$0.5. We therefore
+report the residual TM 0.5--0.7 band and evaluate a separate per-query TM$\geq$0.5 mask rather than
+referring to the structure--ligand-controlled split as free of redundancy.
+
+The 2,308 pocket pairs removed by the structure--ligand control were not detected by the sequence criterion.
+They corresponded to 2,209 unique chain pairs involving 849 chains. None of these chain pairs occurred in
+the all-vs-all MMseqs2 hit table at $\geq$20\% identity and $\geq$80\% coverage, although all 849 chains were
+present in the search index. This comparison verifies non-overlap under the specified sequence-search
+criterion; it does not provide an unrestricted pairwise identity distribution. Each released split is accompanied
+by a benchmark report recording the similarity distributions and MD5 checksums (SD3).
+
+\begin{table}[t]
+\centering\footnotesize
+\setlength{\tabcolsep}{3pt}
+\caption{Corpus composition and query-to-library redundancy for the Pfam family-level, sequence-controlled
+and structure--ligand-controlled splits. The first row gives the size of the source corpus before
+exclusions. An evaluable query has at least two same-CCD positives in the corresponding library. The zero
+sequence-homology entries for the sequence-controlled and structure--ligand-controlled splits refer to the primary search; a higher-sensitivity search detected
+2 of 2,061 test pockets (0.1\%).}
+\label{tab:corpus}
+\begin{tabular}{lrrr}
+\toprule
+ & Pfam family-level & sequence-controlled & \textbf{structure--ligand-controlled} \\
+\midrule
+complexes / pockets & 6,000 / 14,662 & 6,000 / 14,662 & 6,000 / 14,662 \\
+train (complexes / pockets) & 4,317 / 10,727 & 4,232 / 10,202 & \textbf{3,994 / 9,563} \\
+val (complexes / pockets) & 822 / 2,067 & 906 / 2,399 & 893 / 2,371 \\
+test (complexes / pockets) & 861 / 1,868 & 862 / 2,061 & 862 / 2,061 \\
+excluded (complexes / pockets) & --- & --- & \textbf{251 / 667} \\
+evaluable queries (same-CCD $\geq$2) & 1,163 (62.3\%) & 1,273 (61.8\%) & \textbf{1,263 (61.3\%)} \\
+\midrule
+seq.\ $\geq$20\% homologs & 54.1\% & \textbf{0\%} & 0\% \\
+struct.\ TM$\geq$0.5 (protein / same CCD) & 89.3 / 40.1\% & 76.8 / 30.7\% & 64.3 / 11.1\% \\
+struct.\ TM$\geq$0.7 (protein / same CCD) & 82.4 / 35.9\% & 49.3 / 18.3\% & 30.5 / \textbf{0.0\%} \\
+struct.\ TM$\geq$0.9 (protein / same CCD) & 51.8 / 21.5\% & 2.7 / 0.2\% & 2.5 / 0.0\% \\
+\midrule
+split md5 & \texttt{b4d1cf80} & \texttt{13ab8585} & \texttt{3a5f2c87} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Structure--ligand control reverses top-1 ordering}
+
+In the Pfam split, top-1 recall increased with the maximum sequence identity between the query and library. For PointNet,
+R@1 increased from 0.264 among queries without a detected homologue ($n=561$) to 0.680 at $\geq$80\%
+identity ($n=275$); for ESM-2, it increased from 0.278 to 0.709 (Fig.~2a). Binning by maximum TM-score gave a
+similar descriptive trend for PointNet (0.244 to 0.576). The between-method gap also varied with ligand composition
+and was 0.8 percentage points after exclusion of a single ligand class. These bins contain different queries
+and therefore do not estimate a paired effect of homology.
+
+The sequence-controlled split removed this identity gradient, but the unmasked sequence-controlled library still
+favoured ESM-2 on top-1 recall: 0.232 versus 0.180 for PointNet. In contrast, PointNet had higher within-query rank AUC
+(0.764 versus 0.607; Table~\ref{tab:main}). After structure--ligand control, ESM-2's R@1 decreased to 0.080 in the structure--ligand-controlled split,
+whereas PointNet scored 0.153 when only the library was changed and 0.170 after retraining on the structure--ligand-controlled split. The paired
+change for ESM-2 was $-0.152$ (95\% complex-level cluster-bootstrap CI [$-0.193$, $-0.117$];
+Benjamini--Hochberg $q<0.001$ across the 90-test family). For retrained PointNet, the paired change was $-0.010$
+([$-0.040$, $+0.020$]; $q=0.55$). Within-query rank AUC changed by $+0.006$ for ESM-2 ($q=0.17$) and
+$+0.005$ for PointNet ($q=0.40$). The difference between the separately calculated means for the sequence-controlled and
+structure--ligand-controlled splits was $+0.004$ for ESM-2; the paired estimate uses only queries valid in both settings. The Histogram representation showed a smaller
+decrease in both R@1 and AUC (paired change $-0.018$ for each metric; Table~\ref{tab:main}).
+
+Query-specific masks and alternative evaluation schemes gave the same ordering (Table~\ref{tab:main}; SI
+evaluation table). Masking only same-CCD candidates with TM$\geq$0.7 to the query reduced ESM-2 from 0.232 to
+0.134; a TM$\geq$0.5 mask reduced it to 0.093. PointNet scored 0.170 and 0.165 under the corresponding masks.
+Under the \emph{domain/chain-separated split}, ESM-2 changed from 0.237 to 0.086 in
+the structure--ligand-controlled split, compared with 0.180 to 0.169 for PointNet. Under \emph{cross-fold holdout}, ESM-2 changed from 0.145 to 0.079
+(paired difference $-0.064$ [$-0.084$, $-0.044$]), whereas PointNet changed from 0.172 to 0.190 ($+0.018$, not
+significant). ESM-2 was below PointNet in every controlled row of the split-and-control matrix. The concatenated PointNet+ESM-2
+representation performed at least as well as PointNet in every controlled setting (0.180, 0.175 and 0.177 across the
+three controls in the primary split; Fig.~2c--d).
+
+We also examined R@1 as a function of structural proximity within the fixed sequence-controlled query set
+(Fig.~2b; SI structural-similarity stratification table).\label{sec:similarity-stratification} Queries were binned by their maximum TM-score to a same-CCD
+library pocket. For ESM-2, R@1 on the sequence-controlled split was 0.094 in the TM 0--0.5 bin ($n=641$), 0.171 at TM 0.5--0.7 ($n=251$)
+and 0.511 at TM 0.7--0.9 ($n=366$). The corresponding paired changes under the structure--ligand-controlled split were $-0.009$, $-0.096$
+and $-0.434$ (Spearman $\rho=-0.485$; label-permutation $p<2\times10^{-4}$ over 5,000 draws), and the
+three bins scored 0.076--0.085 after the control. PointNet showed no comparable monotonic pattern (paired
+changes 0, $+0.032$ and $-0.052$). A similar gradient was observed under cross-fold evaluation
+($-0.003$, $-0.090$ and $-0.161$; $\rho=-0.281$). Because the binning variable also defines the exclusion
+criterion, this analysis describes the association between structural proximity and top-1 accuracy rather
+than providing an independent intervention.
+
+\begin{table}[t]
+\centering\footnotesize
+\setlength{\tabcolsep}{3pt}
+\caption{(a) Top-1 recall (R@1) and within-query rank AUC under four library settings in the primary split;
+each cell shows R@1 / AUC. Valid query counts vary slightly with masking and ESM-2 coverage and are
+listed in the SI evaluation and sample-size tables. Both mask rows use the PointNet encoder trained on
+the sequence-controlled split. The per-query masks apply the pair-level criterion separately to each query,
+whereas the structure--ligand-controlled split removes entire complexes from a shared training corpus and
+library. Hist. denotes the distance-histogram descriptor, PN denotes PointNet, and plus signs denote
+feature-level fusion. In panel (a), before and after denote the sequence-controlled and structure--ligand-controlled splits, respectively. (b) Within-query rank AUC for the transition from the sequence-controlled split to
+the structure--ligand-controlled split in the primary and cross-fold evaluation schemes.}
+\label{tab:main}
+\begin{tabular}{lrrrrr}
+\toprule
+setting & Hist. & PointNet & ESM-2 & Hist.+PN & PN+ESM \\
+\midrule
+before          & 0.096 / 0.604 & 0.180 / 0.764 & \textbf{0.232} / 0.607 & 0.185 / 0.743 & 0.192 / 0.765 \\
+before + TM$\geq$0.7 same-CCD mask & 0.093 / 0.591 & 0.170 / 0.759 & 0.134 / 0.595 & 0.177 / 0.733 & 0.180 / 0.761 \\
+before + TM$\geq$0.5 same-CCD mask & 0.093 / 0.585 & 0.165 / 0.757 & 0.093 / 0.593 & 0.173 / 0.729 & 0.175 / 0.760 \\
+\textbf{after}  & 0.078 / 0.586 & \textbf{0.170} / 0.768 & \textbf{0.080} / 0.611 & 0.173 / 0.731 & 0.177 / 0.770 \\
+\bottomrule
+\end{tabular}
+\vspace{3pt}
+
+\noindent{\small\textbf{(b)} Ranking quality (AUC) in the two main evaluation schemes (before $\to$ after)}\\[1pt]
+\begin{tabular}{lrrr}
+\toprule
+evaluation scheme & Hist. & PointNet & ESM-2 \\
+\midrule
+primary split & 0.604 $\to$ 0.586 & 0.764 $\to$ 0.768 & 0.607 $\to$ 0.611 \\
+cross-fold holdout & 0.618 $\to$ 0.601 & 0.773 $\to$ 0.776 & 0.600 $\to$ 0.605 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Correct sequence-encoder hits are enriched for near-duplicates}
+
+To examine how exclusion of 5.3\% of library complexes could produce a 15.2-point change in R@1, we
+followed individual top-1 predictions from the sequence-controlled split to the
+structure--ligand-controlled split. Of all top-1 predictions made by ESM-2 on the sequence-controlled
+split, 21.3\% pointed to complexes subsequently excluded in the structure--ligand-controlled split. For
+16.4\% of the 1,273 evaluable queries, the correct top-1 hit on the sequence-controlled split was in one
+of these complexes. The net change is accounted for by losses and gains at rank 1
+($0.232-0.164+0.013\approx0.080$). In terms of query transitions, 196 of ESM-2's 294 initially correct queries
+lost their rank-1 positive and three previously incorrect queries gained one. Under library-only re-ranking,
+PointNet lost a rank-1 positive for 39 of 229 initially correct queries and gained one for five. For representations
+that were not retrained, deleting the excluded columns from the sequence-controlled split similarity matrix closely reproduced the
+result obtained with the structure--ligand-controlled split (ESM-2, 0.079 versus 0.080 observed; Histogram, 0.078 versus 0.078; Histogram+PointNet, 0.174 versus 0.173).
+
+We next measured two related but distinct quantities. The pair-level rate is the fraction of correct top-1 hits on the sequence-controlled split for which the retrieved target is itself a same-CCD, TM$\geq$0.7 near-duplicate of the query. This rate
+was 51.0\% for ESM-2 (95\% CI [41.1\%, 60.9\%]) and 66.7\% at TM$\geq$0.5 ([56.8\%, 75.6\%]). For PointNet, the
+TM$\geq$0.7 rates were 8.3\%, 12.4\% and 13.5\% across three training seeds (mean 11.4\%). Because the
+encoders answered different queries correctly, we repeated the comparison on their shared correct queries.
+Across the 99--109 queries answered correctly by both methods, the corresponding ranges were 59--61\%
+for ESM-2 and 14--26\% for PointNet; over all queries, the rates were 20\% and 3.0--3.7\% (SI Note~S4). Thus, the
+difference was not explained simply by the choice of denominator.
+
+The complex-level rate instead asks whether a correct target belongs to any complex excluded by the structure--ligand-controlled split. It was
+71.1\% for ESM-2 (209/294; 95\% CI [61.6\%, 79.9\%]) and 27.9\% for PointNet with seed 17 (64/229); across the three
+PointNet seeds it ranged from 27.9\% to 36.9\% (mean 33.5\%). The rates for Histogram, Histogram+PointNet and PointNet+ESM-2 were 25.4\%, 29.4\%
+and 39.1\%, respectively. Complex-level rates exceed pair-level rates because excluding a complex also removes
+targets that are not themselves near-duplicates of the query under consideration.
+
+This distinction accounts for the difference between the query-specific mask and complex-level exclusion.
+The TM$\geq$0.7 mask reduced ESM-2 by 9.8 points (0.232 to 0.134), whereas the structure--ligand-controlled split reduced it by 15.2 points.
+Among ESM-2's 209 removed correct answers, 59 did not meet the pair-level TM$\geq$0.7 criterion: 36 had
+0.5$\leq$TM$<$0.7 and 23 had TM$<$0.5. These additional losses correspond to 5.4 percentage points.
+Separately, among the 98 correct answers with TM$<$0.5, 23 were removed and 75 remained outside the
+excluded complexes. An analysis deleting frequently retrieved pockets also showed that ESM-2's rank-1 predictions were sensitive to
+the removal of frequently retrieved low-similarity pockets, but that experiment addresses a different question
+and does not provide an alternative estimate of the complex-exclusion cost (SI Note~S4). The per-query mask
+therefore isolates the pair-level criterion, whereas the structure--ligand-controlled split measures the consequence of implementing the
+control with one shared, complex-filtered library.
+
+\subsection{Library-deletion controls and ligand-class analyses}
+
+We used several controls to test whether the decrease could be reproduced by removing positives without
+structural similarity. The coverage-matched deletion control excluded 251 non-test complexes that shared a test
+ligand but had TM$<$0.5 to the test set. It removed 49,059 same-CCD positive pairs, close to the 49,884
+pairs removed by the structure--ligand-controlled split (98.3\%). Under the coverage-matched deletion control, ESM-2 changed by only $-0.015$ ([$-0.024$, $-0.007$]), compared with
+$-0.152$ under the structure--ligand-controlled split; the difference-in-differences was $-0.137$ ([$-0.180$, $-0.097$]). A second,
+rank-selected deletion control excluded 207 disjoint complexes and 41,291 positive pairs, changing ESM-2 by $-0.007$
+([$-0.014$, $-0.002$]). These controls show that positive-pair count alone does not reproduce the result obtained with the structure--ligand-controlled split.
+They do not exclude an explanation based on which particular answers were deleted: the coverage-matched deletion control and the
+rank-selected deletion control removed the correct top-1 answer for only 2.4\% and 0.8\% of queries, respectively,
+compared with 16.4\% for the structure--ligand-controlled split. They are therefore limited as tests of top-1 availability (Methods; SI Note~S4).
+
+A two-half analysis examined whether the control depended only on the queries used to define it. Test complexes
+were divided into halves of 272 and 271 complexes (679 and 594 queries), and each half was evaluated
+using the exclusion set derived from the other half. These held-out exclusions reduced ESM-2's R@1 by $-0.152$
+([$-0.209$, $-0.098$]) and $-0.132$ ([$-0.183$, $-0.083$]), compared with $-0.170$ and $-0.134$ for
+exclusions derived from the evaluated half itself. ESM-2 remained below PointNet in both halves (0.089 versus 0.138
+and 0.090 versus 0.184). The two exclusion sets contained 185 and 109 complexes and had a Jaccard
+similarity of 0.176, yet each covered 52.8\% or 72.8\% of the other's near-duplicate targets. The result is therefore
+consistent with shared, redundant library targets rather than an exclusion rule fitted separately to every
+query, although it does not remove the test-set dependence of the structure--ligand-controlled split.
+
+The post-control ordering also depended strongly on ligand class. Among 547 druglike queries, ESM-2 decreased
+from 0.130 to 0.002 and PointNet from 0.044 to 0.007; Histogram changed from 0.015 to 0.005. Thus, both learned encoders
+retained almost no correct top-1 druglike predictions after the control. Of the 73 druglike queries answered
+correctly by ESM-2 in the sequence-controlled split, 72 (98.6\%) pointed to complexes removed in the structure--ligand-controlled split, compared with 48.0\% for PointNet. The
+pair-level near-duplicate rate in this stratum was 64.4\% for ESM-2 (47/73) and 32.0\% for PointNet with seed 17,
+although the latter estimate was based on only 25 correct answers.
+
+Among the 716 cofactor, metal and glycan queries, ESM-2 decreased from 0.311 to 0.141, whereas PointNet changed
+from 0.285 to 0.295. Their pair-level near-duplicate rates were 46.6\% and 5.4\%, respectively; Histogram changed
+from 0.159 to 0.134. The aggregate post-control difference between PointNet and ESM-2 was therefore carried by these
+non-druglike classes and should not be read as evidence for better druglike-pocket retrieval by the 3D
+encoder.
+
+\subsection{Supervision changes the behaviour of sequence embeddings}
+
+The comparison between PointNet and ESM-2 involves both input modality and training regime. To separate these
+factors, we trained a 128-dimensional projection head on frozen ESM-2 pocket embeddings with the same
+contrastive objective and training schedule used for PointNet. Across three seeds, the supervised sequence head
+achieved R@1 values of $0.213\pm0.024$ on the sequence-controlled split and $0.142\pm0.007$ on the structure--ligand-controlled split. Its within-query rank AUC was
+$0.834\pm0.010$ and $0.795\pm0.017$, respectively, exceeding PointNet's AUC in both settings (0.764 and 0.768).
+The higher AUC of PointNet relative to zero-shot ESM-2 therefore cannot be attributed to the use of 3D information alone.
+
+A four-condition decomposition at seed 17 showed that the supervised head's decrease occurred when it was
+retrained. With the head trained on the sequence-controlled split, R@1 was 0.229 on the sequence-controlled library, 0.226 on the structure--ligand-controlled library and 0.229 after applying the
+per-query TM$\geq$0.7 mask. Retraining the head on the structure--ligand-controlled split reduced R@1 to 0.139 (SI Note~S4). The 251
+excluded complexes accounted for 24\% of cross-complex same-CCD positive training pairs, reducing their
+number from 773,964 to 588,706. The loss of supervision after complex exclusion is therefore consistent with
+the retraining-associated decrease, although these control conditions do not isolate positive-pair count from every other
+consequence of changing the training corpus.
+
+The supervised head also differed from zero-shot ESM-2 in its retrieved targets. Only 1.4\% of its 291 correct answers on the sequence-controlled split were same-query near-duplicates at TM$\geq$0.7, and 2.4\% had any Foldseek-aligned chain pair;
+both are lower bounds because only pairs passing the Foldseek prefilter were stored. Its correct predictions
+were concentrated in frequent non-druglike classes: 158 metal, 99 cofactor, 19 druglike and 15 glycan or
+unclassified hits, compared with 112, 91, 73 and 18 for zero-shot ESM-2. Its druglike R@1 was 0.034, close to PointNet's 0.044 and well below
+zero-shot ESM-2's 0.130. Matching supervision consequently changes both near-duplicate dependence and the
+ligand classes on which sequence embeddings succeed.
+
+Retraining PointNet on the structure--ligand-controlled split produced a much smaller shift, which could not be separated from seed variation or
+training-set size. The three models trained on the sequence-controlled split scored 0.180, 0.171 and 0.174 on the sequence-controlled split (mean 0.175, SD 0.0044)
+and 0.154, 0.140 and 0.151 when evaluated on the structure--ligand-controlled library without retraining (mean 0.149, SD 0.008). Retraining on the structure--ligand-controlled split gave
+0.170, 0.138 and 0.192 (mean 0.167, SD 0.028). Ten size-matched controls, each removing 238 randomly
+selected training complexes instead of the structure--ligand-controlled exclusions, gave a mean R@1 of 0.152 on the structure--ligand-controlled split (SD 0.017). One
+such draw repeated with three seeds gave 0.137, 0.175 and 0.163. We therefore do not interpret the
+$+0.018$ mean difference between library-only evaluation and retraining on the structure--ligand-controlled split as evidence of adaptation to the
+controlled corpus.
+
+\subsection{External scorers and pretraining-membership analyses}
+
+The sensitivity to structural exclusion was not restricted to the three learned representations. We evaluated
+PPS-align \citep{ppsalign} and TM-align \citep{tmalign2005}, with TM scores normalised by the shorter chain,
+on a fixed pool consisting of ESM-2's top-50 candidates from the sequence-controlled split for each of 1,258 queries. APoc could not be obtained
+as a runnable standalone binary \citep{apoc2013}. After removal of targets excluded by the structure--ligand control, PPS-align's R@1
+decreased from 0.691 to 0.516 ($-0.176$ [$-0.218$, $-0.133$]) and its AUC from 0.768 to 0.717
+($-0.051$ [$-0.067$, $-0.037$]). TM-align decreased from 0.582 to 0.328 in R@1 ($-0.254$
+[$-0.294$, $-0.215$]) and from 0.682 to 0.587 in AUC ($-0.095$ [$-0.113$, $-0.077$]). Because ESM-2 generated
+the candidate pool, its absolute performance is favoured and comparisons between methods should focus
+on changes within the same pool rather than absolute levels.
+
+We also examined whether overlap between ESM-2 pretraining data and the corpus could account for ESM-2's
+decrease. Masked-marginal pseudo-perplexity was measured for 4,173 chains, and corpus chains were
+searched against UniRef50 for membership analysis (Methods; SI Note~S11). The decrease associated with structure--ligand control
+occurred in both strict pretraining members and non-members: $-0.182$ versus $-0.147$, with a
+member--non-member difference of $-0.032$ ([$-0.147$, $+0.078$]). The pseudo-perplexity analyses gave
+mixed target-side comparisons and no statistically supported query-side difference between extreme
+quartiles. Pretraining membership alone therefore does not explain the observed ranking reversal. The strict
+membership comparison had a minimum detectable difference of approximately 0.16 at 80\% power, so a
+smaller memorisation-related contribution remains possible.
+
+\subsection{Top-1 recall and full-list ranking respond differently}
+
+The contrast between R@1 and AUC was consistent across evaluation schemes. ESM-2's within-query rank AUC ranged
+from 0.590 to 0.611 across the 12 split-and-control settings, and PointNet's ranged from 0.757 to 0.776
+(Table~\ref{tab:main}b; SI evaluation table). Macro-averaging across ligand classes with at least 20 queries did
+not change the pattern: ESM-2's R@1 changed from 0.248 to 0.086 between the sequence-controlled and structure--ligand-controlled splits, and PointNet's from 0.199 to
+0.176 (SI macro table). Histogram was the only representation with a small AUC decrease in the primary split (0.604
+to 0.586). Its change cannot be assigned to a single cause because the structure--ligand-controlled split both reduced the library by 5.3\%
+and preferentially removed structurally proximal positives. In the coverage-matched deletion control, Histogram changed by $-0.006$ in R@1 and
+$+0.020$ in AUC, compared with $-0.018$ for both metrics in the structure--ligand-controlled split.
+
+R@1 and AUC therefore answer different questions in this setting. R@1 is sensitive to whether the first
+retrieved candidate is a positive, whereas within-query AUC summarises the ordering of positives and
+negatives over the full list. A near-duplicate at rank 1 can consequently have a large effect on the former
+with little effect on the latter. The supervised sequence-head experiment further shows that the AUC
+difference between PointNet and zero-shot ESM-2 is not a pure comparison of geometry with sequence.
+
+Binary same-CCD labels also discard chemical information. An evaluable query had a median of 36
+identical-CCD pockets in the library (19 distinct complexes; 10th and 90th percentiles, 5 and 564) and 22
+additional pockets with Morgan-fingerprint Tanimoto similarity $\geq$0.5. Binary evaluation counts the latter
+as negatives. Using Tanimoto similarity as graded relevance did not change the AUC ordering of PointNet and ESM-2
+(0.73--0.77 versus 0.60--0.64 across four similarity bins), but it revealed a 2--3-point nDCG@10 advantage
+for the combined representation in all four evaluation settings. Graded labels and binary top-1 recall thus
+expose different aspects of retrieval quality.
+
+Raw similarity scores also require calibration when libraries differ in size. We fitted a size-stratified Gumbel
+null model to 21,247 random pocket pairs and scaled the resulting expectations to the 11,934-pocket library in the structure--ligand-controlled split (Methods; SI Note~S8). Under this calibration, the PPS-align software cutoff of 0.46 corresponded to
+a 4.3\% chance-hit rate, or approximately 513 expected random hits per query. At $E\leq1$, 142 pairs were
+selected with 71.1\% precision, a 0.085\% false-positive rate and 2.1\% recall. Benjamini--Hochberg correction
+was applied to calibrated $p$-values rather than to $E$-values; 41.9\% of queries had a significant hit at
+$q<0.05$ and 61.7\% at $q<0.10$.
+
+\subsection{External validation on TOUGH-M1 and ligand-template transfer}
+
+We evaluated the three representations on TOUGH-M1, an external benchmark constructed with $<$30\%
+sequence identity and global TM$<$0.4 between paired pockets \citep{toughm1_2018}. After removal of
+1,872 duplicate entries, the released lists contained 505,116 unique positive and 556,810 unique negative
+pairs. We scored 1,051,677 of the 1,061,926 pairs; the remaining 10,249 pairs (0.97\%) lacked processed
+pocket features. On the full list and using the official atom-level pocket construction, ESM-2 obtained an AUC of
+0.773 (95\% cluster-bootstrap CI [0.762, 0.784]), followed by Histogram at 0.733 ([0.722, 0.742]), a 20-dimensional
+amino-acid composition baseline at 0.695 ([0.686, 0.704]), PointNet at 0.608 ([0.599, 0.619]) and a pocket-size
+baseline at 0.559 ([0.549, 0.568]; Fig.~3a). Confidence intervals were calculated by bootstrapping 7,232
+target or 6,855 query PDB entries with 200 resamples. The original TOUGH-M1 study reported AUCs of
+0.65 for APoc, 0.66 for SiteEngine and 0.69 for G-LoSA; these published values were not rerun here.
+
+We examined exact chain overlap between PointNet's training corpus and TOUGH-M1. Of 7,524 unique TOUGH-M1
+chain identifiers (7,486 with processed pockets), 437 came from PDB entries used to train PointNet and 411 were
+exact chain matches. Removing all 94,981 scored pairs involving these chains (9.0\%) changed full-list AUCs
+by less than one percentage point: PointNet scored 0.603 instead of 0.608, ESM-2 0.779 instead of 0.773, and Histogram and the
+composition baseline were unchanged at 0.733 and 0.695. Exact chain overlap therefore did not account for
+the external ordering, although this analysis does not exclude other forms of similarity.
+
+A class-balanced subsample of 2,000 positive and 2,000 negative pairs (seed 20261206) gave a similar
+ordering under the official atom-level construction: ESM-2 0.747 ([0.731, 0.762]), Histogram 0.725 ([0.709, 0.741]),
+composition 0.694 ([0.678, 0.710]), PointNet 0.599 ([0.581, 0.616]), pocket size 0.555 ([0.535, 0.572]) and
+PPS-align 0.543. Rebuilding these pockets with the residue-level all-atom construction used for training
+increased PointNet's AUC to 0.699 ([0.683, 0.714]), whereas Histogram remained nearly unchanged at 0.726
+([0.710, 0.741]). Histogram+PointNet scored 0.760 ([0.745, 0.774]) under this construction (Table~\ref{tab:external}). Thus, the learned 3D encoder
+was substantially more sensitive than Histogram to the pocket definition used in external evaluation. The low
+PPS-align score was not further diagnosed and may reflect input-processing differences rather than an
+intrinsic limit of the algorithm.
+
+Finally, we tested whether templates retrieved under the structure--ligand-controlled split supported ligand placement (Fig.~3b--c; Table~\ref{tab:external}). Rigid registration over
+400 queries gave a median pocket RMSD of 3.12~\AA{} and median ligand-centre error of 2.19~\AA{}; no
+query had pocket RMSD below 2~\AA{}. Local-fingerprint RANSAC found at least ten geometrically
+consistent residues for only 0.5\% of queries at 2.5~\AA{} tolerance and 4.5\% at 4~\AA{}, compared with a
+70\% success rate and 0.18~\AA{} error for a near-homologue control. Non-rigid chemical mapping performed
+no better than shuffled atom-type assignments ($+0.09$~\AA{} difference, with a confidence interval spanning
+zero).
+
+All three transfer strategies had higher median error than a holo-pocket centroid reference, which placed
+the ligand at the centre of its ligand-defined pocket (1.79~\AA{}; 80\% below 3~\AA{}). This reference uses the
+holo complex and is not an applicable prediction method; it simply measures information implicit in the
+pocket definition. Rigid transfer had lower error than a centroid derived from the top fpocket-predicted
+cavity (3.16~\AA{}; 28\% hit rate) \citep{fpocket2009}, but this comparison is asymmetric because retrieval
+used holo pockets rather than predicted cavities. Together with the low RANSAC success rates, the results
+indicate that retrieving a cross-fold pocket does not generally provide a rigid residue-level correspondence
+suitable for ligand superposition. They do not rule out additional contributions from the registration
+methods themselves.
+
+\begin{table}[t]
+\centering\footnotesize
+\setlength{\tabcolsep}{3pt}
+\caption{External validation on TOUGH-M1 and downstream template-based ligand transfer. Subsample rows
+use the class-balanced set of 2,000 positive and 2,000 negative pairs. The holo-pocket centroid is a
+reference derived from ligand-defined pockets and is not usable at inference; the fpocket centroid uses a predicted cavity.
+ESM-2 has identical atom- and residue-construction scores because both constructions map to the same chain
+residues.}
+\label{tab:external}
+\begin{tabular}{@{}p{0.27\linewidth}p{0.12\linewidth}p{0.57\linewidth}@{}}
+\toprule
+task & metric & result \\
+\midrule
+TOUGH-M1 (atom construction, subsample) & AUC & ESM-2 \textbf{0.747} [0.731--0.762] / Hist. 0.725 [0.709--0.741] / PointNet 0.599 [0.581--0.616] / composition 0.694 [0.678--0.710] / size 0.555 [0.535--0.572] / PPS 0.543 \\
+TOUGH-M1 published baselines & AUC & APoc 0.65 / SiteEngine 0.66 / G-LoSA 0.69 (as reported, not rerun; identity $<$30\%, TM$<$0.4) \\
+TOUGH-M1, full list (1,051,677 scored pairs) & AUC & ESM-2 \textbf{0.773} [0.762--0.784] / Hist. 0.733 [0.722--0.742] / PointNet 0.608 [0.599--0.619]; composition 0.695, size 0.559 \\
+TOUGH-M1 (residue construction, subsample) & AUC & Hist.+PN \textbf{0.760} [0.745--0.774] / ESM-2 0.747 [0.731--0.762] / Hist. 0.726 [0.710--0.741] / PointNet \textbf{0.699} [0.683--0.714] (+0.100) \\
+rigid registration (400 queries) & ligand-centre error & 2.19~\AA{} (pocket RMSD 3.12~\AA, 0\% $<$2~\AA) \\
+RANSAC correspondence & $\geq$10 inliers & 0.5\% (2.5~\AA) / 4.5\% (4~\AA); near-homolog 70\% / 0.18~\AA \\
+non-rigid chemical mapping & ligand-centre error & equivalent to shuffled chemistry (+0.09~\AA, CI includes 0) \\
+\textbf{holo-pocket centroid reference} & ligand-centre error & \textbf{1.79~\AA} (80\% $<$3~\AA); detector centroid 3.16~\AA \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Discussion}
+
+Whether a near-duplicate should count as a correct retrieval depends on the purpose of the benchmark. A
+same-fold, same-ligand match is a useful answer when the aim is to identify remote homologues or retrieve
+templates from related proteins. It is less informative when the aim is to recognise similar binding sites
+across folds or in proteins without close structural relatives. Our structure--ligand control addresses the
+second setting. It should not be applied indiscriminately to benchmarks of the first, where structural
+relatedness is part of the desired retrieval signal.
+
+For cross-fold or non-homologous retrieval, sequence-based partitioning alone gave an incomplete picture of
+query-to-library redundancy. The zero-shot sequence encoder's top-1 advantage in the sequence-controlled split was not maintained in
+the structure--ligand-controlled split, and its correct answers on the sequence-controlled split were much more likely than PointNet's to be structural near-duplicates of the query.
+The same direction was seen with query-specific masks, alternative evaluation schemes and external alignment
+scorers. These observations link the leaderboard reversal to the availability of structurally proximal answers,
+rather than to sequence homology alone.
+
+The results do not support a general conclusion that 3D representations are superior to sequence
+representations. The post-control difference was concentrated in cofactor, metal and glycan sites, with both
+encoders near zero on druglike queries. In addition, a supervised head on frozen sequence embeddings had
+higher full-list AUC than PointNet and little dependence on near-duplicate targets. Its decrease after retraining on the structure--ligand-controlled split
+coincided with a substantial reduction in positive training pairs, unlike zero-shot ESM-2's decrease after changing
+only the library. Representation, supervision, library composition and training-set size must therefore be
+reported separately when interpreting a retrieval comparison.
+
+This study extends the evaluation principles implemented in ProSPECCTs, PLINDER and FoldBench to a
+setting in which the retrieval library itself may be the training corpus
+\citep{ehrt2018,plinder2024,foldbench2025}. The relevant overlap is then distributed across individual
+query--library pairs, and removing it can require test-set-dependent controls. Top-1 retrieval also needs to be
+distinguished from full-list ranking and from downstream structural alignment. A useful evaluation report
+should consequently include the distributions of sequence, structure and ligand similarity; library and query
+counts; class-stratified top-1 and ranking metrics; and simple composition or size baselines. The benchmark
+reports released here record these quantities in machine-readable form. For downstream applications, our
+transfer experiments further argue for evaluating local residue correspondence directly rather than treating
+pocket similarity as evidence of superimposability.
+
+Several limitations qualify these conclusions. The structure--ligand-controlled exclusion set is test-set-dependent: it is defined by hits from
+a particular test set and must be recomputed, with supervised models retrained, when that set changes. The
+released resource is therefore an audit procedure and associated hit tables, not a fixed unbiased partition.
+The per-query masks use a different library for each query and cannot be represented by one shared corpus.
+Complex-level structure--ligand-controlled exclusion also removes some targets that do not meet the pair-level criterion, accounting for
+the additional 5.4-point decrease in ESM-2. Moreover, the structure--ligand-controlled split retains same-ligand neighbours in the TM 0.5--0.7
+band. The TM 0.7 threshold was chosen before analysis as a working convention, not learned as a biological
+or geometric phase boundary.
+
+The structural audit uses global single-chain TM-align and can miss redundancy at multichain interfaces or
+local domains within larger proteins; the former would require a multimer-aware method such as
+Foldseek-Multimer \citep{foldseekmultimer2025}. CCD identity and Tanimoto similarity are imperfect proxies for
+biochemical function, and the principal experiments use ligand-derived holo pockets rather than de novo
+predicted cavities. We evaluated three representative architectures, not the full range of modern
+geometric neural networks. PPS-align and TM-align were tested only by re-ranking ESM-2's top-50 candidate
+pool, which measures scoring within that pool rather than retrieval recall. The TOUGH-M1 overlap analysis
+is a lower bound because complete structures could not be recovered reliably for every entry. The coverage-matched and rank-selected deletion controls did not match the number of affected top-1 answers, and no eligible complexes were
+available for a structurally similar but different-ligand control. Finally, the pretraining-membership analyses
+lack power to exclude modest memorisation effects. Extending the audit to multichain interfaces, addressing
+the residual TM 0.5--0.7 band and evaluating local chemical or catalytic-residue correspondence are natural
+next steps.
+
+Structural near-duplicates can change which representation appears to lead a pocket-retrieval benchmark even
+when sequence homology has been controlled. Measuring that redundancy, reporting its
+consequences for more than one retrieval metric, and distinguishing library availability from training
+supervision provide a more interpretable basis for comparing methods than a single top-1 leaderboard.
+
+\section{Methods}
+
+\subsection{Corpus, pocket definitions and representations}
+
+We curated 6,000 holo protein--ligand complexes from the PDB and retained one record per PDB complex, comprising
+15,214 protein chains and 14,662 pockets. A complex could contribute multiple ligand-binding sites. Pockets
+contained all protein atoms of residues with at least one heavy atom within 6.5~\AA{} of any ligand heavy
+atom; those with fewer than 20 residues were discarded. Ligands were assigned CCD identifiers and grouped
+into druglike, cofactor, metal and glycan classes. Structural preprocessing comprised loading and
+renumbering, fixed-column standardisation, missing-atom repair and feature extraction. Residues without a
+C$\alpha$ anchor were rejected rather than silently omitted (SI Note~S1).
+
+The Histogram representation was a 900-dimensional descriptor of normalised pairwise-distance
+histograms over backbone and side-chain atom classes. The PointNet representation was a PointNet encoder
+operating on all-atom point clouds with 35-dimensional node features describing element type, a
+hybridisation proxy, local atom density and burial depth. It produced L2-normalised 128-dimensional embeddings and was trained for 80 epochs with a
+supervised contrastive loss on cross-complex same-CCD pairs. Seed 17 was used for the primary analysis, with
+seeds 23 and 29 for variance estimation. Same-complex pairs from different sites were never used as positives.
+
+The ESM-2 representation used ESM2-33-650M \citep{esm2023} per-chain sequence embeddings. Mean and max
+pooling over pocket residues were concatenated and L2-normalised. Pockets with resolved ESM coverage
+below 0.8 were truncated to resolved residues; all-zero vectors were excluded from ESM-2-based metrics,
+resulting in five fewer valid queries for ESM-2 and PointNet+ESM-2 in the primary comparison. The Histogram+PointNet and PointNet+ESM-2 fusions were formed by
+concatenating the corresponding normalised vectors followed by re-normalisation. For the supervision-matched
+experiment, a 128-dimensional projection head was trained on frozen ESM-2 pocket embeddings
+with the same contrastive objective and three random seeds.
+
+\subsection{Similarity measurements and partition construction}
+
+\begin{sloppypar}
+Sequence similarity was measured by an all-vs-all chain search with MMseqs2 \citep{mmseqs2_2017} using
+\texttt{--min-seq-id 0.2 -c 0.8 --cov-mode 0 -s 7.5 -e 1e-3}, which retained 361,877 hits. For each query,
+maximum sequence identity was calculated over library chains. Search sensitivity was checked with
+\texttt{-s 9.5}, which identified 2 of 2,061 test pockets with $\geq$20\% identity.
+\end{sloppypar}
+
+For structural comparisons, per-chain backbones were searched from test to library with Foldseek (commit
+\texttt{427df8a6}) \citep{foldseek2024} using TM-align scoring \citep{tmalign2005}
+(\texttt{--alignment-type 1 --tmscore-threshold 0.4 --max-seqs 300}; TM-score interpretation
+followed the calibration of Xu and Zhang \citep{tmscore_sig2010}). The search retained 55,125 hits. Maximum single-chain TM was calculated over
+all library proteins and separately over targets sharing the query CCD. Ligand similarity was represented by
+exact CCD identity and Morgan-fingerprint Tanimoto coefficients (radius 2, 2,048 bits), calculated using
+52,296 entries in \texttt{components.cif}.
+
+The Pfam split assigned Pfam-family connected components 80/10/10 across training, validation and test
+sets. For the sequence-controlled split, the sequence edges defined above were combined with Pfam edges. The resulting graph had
+1,188 connected components (largest, 830 complexes), which were assigned 80/10/10 as indivisible units. The
+primary independent audit found no test-to-library sequence hits at $\geq$20\% or $\geq$30\% identity.
+
+For the structure--ligand-controlled split, any non-test complex with a pocket forming a test-to-library pair at TM$\geq$0.7 and identical CCD
+was marked \texttt{excluded}. This rule removed 251 complexes (238 training and 13 validation; 667 pockets)
+from training and from the library, leaving 5,749 complexes, 13,995 pockets, 1,263 evaluable queries and 11,934
+library pockets. Because exclusion depends on the test set, the structure--ligand-controlled split must be recomputed for a new test set and
+supervised encoders must be retrained. Two auxiliary evaluation schemes were used for robustness analyses:
+\emph{domain/chain-separated split}, which treats domain/chain units rather than whole complexes as indivisible and
+removes candidates in the same 0.3-identity chain cluster, and \emph{cross-fold holdout}, which holds out individual
+CATH topologies or SCOP folds (667 queries before masking).
+
+\subsection{Deletion controls and held-out analysis}
+
+For the coverage-matched deletion control, we selected 251 non-test complexes sharing a test ligand at TM$<$0.5.
+They were matched 1:1 to the complexes excluded by the structure--ligand control on query coverage,
+$\mathrm{cov}(c)=\sum_{p}\#\{q:\mathrm{ccd}(q)=\mathrm{ccd}(p)\}$, within $\max(10,25\%)$. A match was
+obtained for 250 of 251 complexes. The coverage-matched deletion control removed 49,059 positive pairs and the structure--ligand-controlled split removed 49,884 (98.3\%
+coverage). Queries were fixed to the 1,263 queries available in the structure--ligand-controlled split, and PointNet was retrained using the coverage-matched deletion training set with the
+original hyperparameters. A second rank-selected deletion control removed 207 disjoint complexes and 41,291 positive
+pairs. No complexes were eligible for a structurally similar, different-ligand control because TM$\geq$0.7 library
+matches almost always shared the query ligand. For PointNet's training-size control, ten independent random draws
+of 238 training complexes were removed from the sequence-controlled split and retrained with the same protocol; one draw was additionally
+evaluated with three seeds.
+
+For the two-half design, the 543 test complexes contributing evaluable queries were split at complex level (seed 17)
+into halves of 272 and 271 complexes (679 and 594 queries). For each half $H$, an exclusion set $E(H)$ was
+derived using only that half's test-to-library hits at TM$\geq$0.7 with identical CCD. The half was evaluated
+against the full sequence-controlled library, the library minus $E(H)$ (own control), and the library minus the exclusion set
+$E(H')$ derived from the opposite half (held-out control).
+
+\subsection{ESM-2 pretraining-overlap analyses}
+
+Potential overlap between the ESM2-33-650M pretraining corpus (UniRef50, \texttt{2021\_04}) and the
+retrieval library was examined using pseudo-perplexity and direct sequence-membership searches. For 4,173
+chains (1,913 query-side chains, 1,878 other library chains and 382 top-1-target chains), masked-marginal
+pseudo-perplexity was calculated as $\mathrm{ppl}=\exp(-\overline{\log p})$. At each of $K=12$ evenly spaced
+positions, one residue was masked at a time after truncation to 512 residues.
+
+Among 1,257 paired evaluable queries, the ESM-2$-$PointNet gap on the sequence-controlled split was $+0.091$ ([$+0.017$, $+0.169$]) and $+0.112$
+([$+0.014$, $+0.209$]) in the two lowest-perplexity quartiles, compared with $+0.016$
+([$-0.062$, $+0.094$]) and $-0.003$ ([$-0.077$, $+0.078$]) in the other two. The extreme-quartile difference
+was $+0.096$ ([$-0.019$, $+0.202$]). On the target side, the 209 removed top-1 targets had median
+perplexity 6.40, compared with 5.93 for 2,260 sampled library chains (Kolmogorov--Smirnov
+$p=4\times10^{-11}$) and 6.73 for the 85 remaining correct targets (Mann--Whitney $p=0.048$). These
+comparisons point in opposite directions and differ by approximately 5\%.
+
+For membership testing, chains were searched with MMseqs2 (\texttt{-s 7.5 --max-seqs 10 -e 1e-3}) against
+UniRef50 release \texttt{2026\_04} (41,243,524 clusters), a later superset of the pretraining release that
+provides upper-bound membership rates. Strict membership required $\geq$99\% identity over $\geq$90\%
+coverage and classified 1,628 chains (12.3\%); loose membership required $\geq$90\% identity over $\geq$80\%
+coverage and classified 8,522 chains (64.4\%). ESM-2's change after structure--ligand control was $-0.182$ for strict members and
+$-0.147$ for non-members (difference $-0.032$ [$-0.147$, $+0.078$]; minimum detectable difference
+approximately 0.16 at 80\% power). At the loose threshold, the changes were $-0.174$ and $-0.104$
+(difference $-0.069$ [$-0.142$, $+0.005$]; minimum detectable difference approximately 0.10). Removed
+top-1 targets showed no strict-membership enrichment (3.0\% versus 11.9\% of library chains; Fisher
+$p=0.17$; 33 distinct chains). Perplexity quartiles were empirical and these analyses were exploratory rather
+than preregistered.
+
+\subsection{External evaluation and ligand transfer}
+
+TOUGH-M1 positive and negative lists were processed after removing duplicate pairs. Metrics were
+calculated for every pair with available pocket features. Confidence intervals for full-list AUC were obtained
+by cluster bootstrapping target and query PDB entries separately (7,232 and 6,855 clusters; 200 resamples).
+Published APoc, SiteEngine and G-LoSA results were quoted without rerunning those methods. For
+chain-overlap analysis, TOUGH-M1 identifiers were matched to PointNet's training chains, and all scored pairs
+involving exact matches were removed. A class-balanced random subsample of 2,000 positive and 2,000
+negative pairs (seed 20261206) was evaluated with both the official atom-level construction and the
+residue-level all-atom construction used for model training.
+
+External alignment scorers were evaluated on ESM-2's top-50 candidates from the sequence-controlled split for each query, with targets excluded by the structure--ligand control
+removed for the controlled comparison. TM-align scores were normalised by the shorter chain. These
+analyses measure re-ranking within a fixed candidate pool and not whole-library retrieval recall.
+
+Ligand transfer was evaluated using median ligand-centre error. Rigid registration was assessed on 400
+queries, with pocket RMSD also recorded. Local-fingerprint RANSAC correspondence was evaluated at 2.5
+and 4~\AA{} tolerances, using at least ten consistent residues as the success criterion and a near-homologue
+control for reference. Non-rigid chemical mapping was compared with shuffled atom-type assignments. The
+holo-pocket centroid reference placed the ligand at the geometric centre of its ligand-defined pocket. The
+fpocket reference used the centroid of the top predicted cavity \citep{fpocket2009}; unlike retrieval, this
+reference did not require a holo-pocket definition.
+
+\subsection{Retrieval metrics and statistical inference}
+
+Retrieval was evaluated using R@1, R@10, within-query rank AUC, mean average precision (mAP) and graded
+nDCG@10. Rank AUC was the Mann--Whitney statistic calculated over positives and negatives within each
+query's ranked library list; queries containing only one class were excluded from that metric. For graded
+nDCG@10, relevance gain was Morgan-fingerprint Tanimoto similarity, with 1.0 for identical CCD. Metrics
+were reported globally and macro-averaged across ligand classes with at least 20 queries. Per-query
+structural masks removed only same-CCD candidates above TM 0.7 or 0.5. These masks affected 29.5\% and
+49.6\% of queries while changing 0.014\% and 0.035\% of all candidate pairs, respectively.
+
+Cross-setting comparisons were paired over queries valid in both conditions (1,257 for the primary split and
+657 for the cross-fold holdout). Confidence intervals were calculated by complex-level cluster bootstrap with 2,000
+resamples, resampling whole PDB complexes so that multiple pockets from one complex remained together.
+Multiple testing was controlled with Benjamini--Hochberg correction over a 90-test family: nine non-baseline
+settings (three evaluation schemes $\times$ three controls), five methods and two metrics, each compared with the
+unmasked sequence-controlled baseline for that evaluation scheme. Of the 90 tests, 62 reached nominal $p<0.05$ and 56 survived at
+$q<0.05$; full results are provided in the SI statistics table (SI Note~S7).
+
+\subsection{Significance calibration and benchmark reports}
+
+To account for pocket-size effects and library-size-dependent false positives, we constructed a $4\times4$
+residue-count-stratified null distribution from 21,247 random pocket pairs. A Gumbel right tail was fitted for
+each stratum, and $p$-values were converted to expected hit counts, $E=N_{\mathrm{lib}}p$. Base $p$-value
+rates estimated on a 90,276-pocket reference corpus were scaled linearly to $N_{\mathrm{lib}}=11{,}934$
+(scaling factor 0.132). Benjamini--Hochberg FDR was applied across queries directly to $p$, not to $E$.
+
+Each split is accompanied by a machine-readable benchmark report in JSON and Markdown formats. The report
+records corpus counts, maximal sequence and structural similarity distributions, evaluable-query coverage,
+library and query size changes, and MD5 checksums. The working pass criteria are zero $\geq$20\% sequence
+hits and zero TM$\geq$0.7 same-ligand pairs, with explicit reporting of the TM$\geq$0.5 residual and of
+library or query size shifts above 5\% or 2\%, respectively. Split MD5 prefixes are \texttt{13ab8585} for the sequence-controlled split
+and \texttt{3a5f2c87} for the structure--ligand-controlled split; the Foldseek commit is \texttt{427df8a6}. Pocket-size, amino-acid-composition
+and holo-pocket centroid references are reported alongside learned models where applicable.
+
+\section*{Data and code availability}
+
+The reference corpus is organised as a checksummed archive (Supplementary Data SD1--SD14) containing repaired pocket coordinates, features,
+metadata, sequence-controlled split definitions with two additional seeds, and mask definitions for the domain/chain-separated split and cross-fold holdout
+evaluation schemes. Analysis scripts, split definitions, benchmark reports, per-query metrics and statistical tables are available at \url{https://github.com/realbigws/Pocket_Retrieval_Audit}.
+The benchmark package is archived at Zenodo under
+\url{https://doi.org/10.5281/zenodo.25030929} (files are restricted until publication; an access
+link is available to editors and reviewers),
+together with an environment lock
+specifying Python, PyTorch, ESM, MMseqs2, Foldseek and TM-align versions. The toolchain includes
+\texttt{build\_chain\_pdbs}, \texttt{struct\_audit}, \texttt{make\_v6}, \texttt{benchmark\_card},
+\texttt{stratify}, \texttt{leak\_dose} and \texttt{eval\_struct\_mask}. Because the structure--ligand-controlled split depends on the evaluated
+test set, the release provides the test-set-dependent control procedure, hit tables and thresholds rather than a
+fixed static split.
+
+\section*{Author contributions}
+
+S.W. conceived and designed the study, performed the analyses, and wrote the manuscript.
+
+\section*{Competing interests}
+
+The author is employed by Shanghai Zelixir Biotech and declares no other competing interests.
+
+\section*{Funding}
+
+This research is supported by National Key R\&D Program of China (2023YFA0915500 to S.W.).
+
+\begin{thebibliography}{18}
+
+\bibitem{probis2010}
+Konc, J. \& Jane{\v{z}}i{\v{c}}, D. {ProBiS} algorithm for detection of structurally
+similar protein binding sites by local structural alignment. \emph{Bioinformatics}
+\textbf{26}, 1160--1168 (2010).
+
+\bibitem{apoc2013}
+Gao, M. \& Skolnick, J. {APoc}: large-scale identification of similar protein pockets.
+\emph{Bioinformatics} \textbf{29}, 597--604 (2013).
+
+\bibitem{glosa2016}
+Lee, H. S. \& Im, W. {G-LoSA}: an efficient computational tool for local
+structure-centric biological studies and drug design. \emph{Protein Sci.} \textbf{25},
+865--876 (2016).
+
+\bibitem{ppsalign}
+{Zhang Lab}. {PPS-align}: a protein pocket structural alignment server.
+\url{https://zhanggroup.org/PPS-align/} (2020; accessed December 2026).
+
+\bibitem{deeplytough2020}
+Simonovsky, M. \& Meyers, J. {DeeplyTough}: learning structural comparison of protein
+binding sites. \emph{J. Chem. Inf. Model.} \textbf{60}, 2356--2366 (2020).
+
+\bibitem{ehrt2018}
+Ehrt, C., Brinkjost, T. \& Koch, O. A benchmark driven guide to binding site comparison:
+an exhaustive evaluation using tailor-made data sets ({ProSPECCTs}). \emph{PLOS Comput.
+Biol.} \textbf{14}, e1006483 (2018).
+
+\bibitem{toughm1_2018}
+Govindaraj, R. G. \& Brylinski, M. Comparative assessment of strategies to identify
+similar ligand-binding pockets in proteins. \emph{BMC Bioinformatics} \textbf{19}, 91
+(2018).
+
+\bibitem{plinder2024}
+Durairaj, J. et al. {PLINDER}: the protein--ligand interactions dataset and evaluation
+resource. Preprint at \url{https://doi.org/10.1101/2024.07.17.603955} (2024).
+
+\bibitem{foldbench2025}
+Xu, S. et al. Benchmarking all-atom biomolecular structure prediction with {FoldBench}.
+\emph{Nat. Commun.} \textbf{17}, 442 (2026).
+
+\bibitem{kapoor2023}
+Kapoor, S. \& Narayanan, A. Leakage and the reproducibility crisis in
+machine-learning-based science. \emph{Patterns} \textbf{4}, 100804 (2023).
+
+\bibitem{lee2022}
+Lee, K. et al. Deduplicating training data makes language models better. \emph{Proc.
+60th Annu. Meet. Assoc. Comput. Linguist.} \textbf{1}, 8424--8445 (2022).
+
+\bibitem{mmseqs2_2017}
+Steinegger, M. \& S{\"o}ding, J. {MMseqs2} enables sensitive protein sequence searching
+for the analysis of massive data sets. \emph{Nat. Biotechnol.} \textbf{35}, 1026--1028
+(2017).
+
+\bibitem{foldseek2024}
+van Kempen, M. et al. Fast and accurate protein structure search with {Foldseek}.
+\emph{Nat. Biotechnol.} \textbf{42}, 243--246 (2024).
+
+\bibitem{tmalign2005}
+Zhang, Y. \& Skolnick, J. {TM-align}: a protein structure alignment algorithm based on
+the {TM}-score. \emph{Nucleic Acids Res.} \textbf{33}, 2302--2309 (2005).
+
+\bibitem{esm2023}
+Lin, Z. et al. Evolutionary-scale prediction of atomic-level protein structure with a
+language model. \emph{Science} \textbf{379}, 1123--1130 (2023).
+
+\bibitem{fpocket2009}
+Le Guilloux, V., Schmidtke, P. \& Tuff{\'e}ry, P. fpocket: an open source platform for
+ligand pocket detection. \emph{BMC Bioinformatics} \textbf{10}, 168 (2009).
+
+\bibitem{foldseekmultimer2025}
+Kim, W. et al. Rapid and sensitive protein complex alignment with {Foldseek-Multimer}.
+\emph{Nat. Methods} \textbf{22}, 469--472 (2025).
+
+\bibitem{tmscore_sig2010}
+Xu, J. \& Zhang, Y. How significant is a protein structure similarity with {TM}-score =
+0.5? \emph{Bioinformatics} \textbf{26}, 889--895 (2010).
+
+\end{thebibliography}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\linewidth]{figs/fig1_workflow.pdf}
+\caption{Construction and evaluation of the pocket-retrieval corpus. Ligand-defined pockets were extracted
+from 6,000 holo complexes. Sequence, structure and ligand similarities were measured between test queries
+and the training/validation library. The sequence-controlled split applied the sequence and Pfam controls;
+the structure--ligand-controlled split additionally excluded non-test complexes participating in same-CCD
+pairs with TM$\geq$0.7. Retrieval was evaluated using top-1 recall and full-list metrics across alternative
+evaluation schemes and structural masks. Each split is accompanied by similarity summaries, commands and
+MD5 checksums.}
+\end{figure}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\linewidth]{figs/fig2_leakage.pdf}
+\caption{Association between query-to-library similarity and top-1 retrieval. \textbf{a}, R@1 in the Pfam family-level split, binned by maximum sequence identity to the library. Bins contain different queries
+and provide a descriptive comparison. \textbf{b}, R@1 in the fixed sequence-controlled query set, binned by maximum
+TM-score to a same-CCD library pocket, before and after structure--ligand control. Red and blue bars denote ESM-2 and PointNet, respectively; light red and blue bars show before,
+while dark red and hatched blue bars show after. The binning variable also defines the exclusion criterion, so the
+gradient is not an independent intervention. \textbf{c}, R@1 before and after the structure--ligand-controlled split
+in the primary split ($n=1,263$ evaluable queries) and cross-fold holdout ($n=662$). \textbf{d}, R@1 for ESM-2 under
+per-query TM$\geq$0.7 and TM$\geq$0.5 masks and structure--ligand-controlled complex exclusion across three evaluation schemes.}
+\end{figure}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\linewidth]{figs/fig3_external_downstream.pdf}
+\caption{External pocket classification and ligand transfer. \textbf{a}, Full-list TOUGH-M1 AUC over
+1,051,677 scored pairs. Error bars show 95\% confidence intervals from target-cluster bootstrapping (7,232
+clusters); query-cluster bootstrapping over 6,855 clusters gave the same ordering. Results for the
+class-balanced subsample and the alternative residue-level construction are given in
+Table~\ref{tab:external}. \textbf{b}, Median ligand-centre error for template-transfer strategies, the
+holo-pocket centroid reference and the fpocket cavity centroid. \textbf{c}, Percentage of queries with at least
+ten geometrically consistent residues under RANSAC correspondence search for cross-fold retrieved hits
+and same-family controls.}
+\end{figure}
+
+\end{document}

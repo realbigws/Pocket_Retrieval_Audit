@@ -1,15 +1,19 @@
 cff-version: 1.2.0
-title: "Near-duplicate answers decide top-1 leaderboards in pocket retrieval: a three-representation audit"
-message: "If you use this code or data, please cite the manuscript."
+title: "Structural near-duplicates confound top-1 rankings in protein pocket retrieval — benchmark package"
+message: "If you use this code or data, please cite the dataset and the manuscript."
 authors:
   - family-names: "Wang"
     given-names: "Sheng"
-version: "v3"
-date-released: "2026-12-08"
+    affiliation: "Shanghai Zelixir Biotech"
+    orcid: "https://orcid.org/0000-0003-4210-1670"
+version: "v1.0"
+date-released: "2026-12-10"
 license: MIT
-repository-code: "https://gitee.com/realbigws/pocket-retrieval"
+repository-code: "https://github.com/realbigws/Pocket_Retrieval_Audit"
+doi: "10.5281/zenodo.25030929"
 keywords:
-  - protein pocket
-  - similarity retrieval
-  - benchmark leakage
+  - protein pocket retrieval
+  - benchmark
+  - near-duplicates
+  - leakage
   - reproducibility

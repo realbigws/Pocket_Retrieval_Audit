@@ -1,0 +1,31 @@
+{
+ "A": {
+  "auc": 0.7325,
+  "n": 1051677
+ },
+ "B": {
+  "auc": 0.608,
+  "n": 1051677
+ },
+ "C": {
+  "auc": 0.7733,
+  "n": 763997
+ },
+ "comp": {
+  "auc": 0.6953,
+  "n": 1051677
+ },
+ "natom": {
+  "auc": 0.5588,
+  "n": 1051677
+ },
+ "dedupe": {
+  "pos_lines": 506988,
+  "pos_unique": 505116,
+  "neg_lines": 556810,
+  "neg_unique": 556810,
+  "pairs_scored": 1051677,
+  "duplicates_removed": 1872,
+  "pairs_missing": 10249
+ }
+}

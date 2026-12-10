@@ -1,0 +1,41 @@
+{
+ "overlap_chains": 11415,
+ "dropped_pairs": 94981,
+ "results": {
+  "A": {
+   "full": 0.7325,
+   "filtered": 0.7332,
+   "n_filtered": 956696
+  },
+  "B": {
+   "full": 0.608,
+   "filtered": 0.6033,
+   "n_filtered": 956696
+  },
+  "C": {
+   "full": 0.7733,
+   "filtered": 0.7791,
+   "n_filtered": 703703
+  },
+  "comp": {
+   "full": 0.6953,
+   "filtered": 0.6951,
+   "n_filtered": 956696
+  },
+  "natom": {
+   "full": 0.5588,
+   "filtered": 0.5597,
+   "n_filtered": 956696
+  }
+ },
+ "tough_chains": 7486,
+ "tough_overlap_chains": 410,
+ "tough_unique_chain_ids": 7524,
+ "ids_with_training_pdb_case": 437,
+ "exact_chain_matches": 411,
+ "exact_matches_with_pocket_features": 410,
+ "exact_matches_without_features": [
+  "1iyzA"
+ ],
+ "definition": "TOUGH chain id = 4-letter PDB id + chain id; overlap if the PDB id is a B train/val case and the chain id is one of that case's chains in pockets_meta; 1 of the 411 has no pocket features and therefore cannot appear in any scored pair"
+}

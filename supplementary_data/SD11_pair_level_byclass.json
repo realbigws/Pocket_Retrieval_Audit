@@ -1,0 +1,49 @@
+{
+ "unsup C v5": {
+  "n_correct": 294,
+  "classes": {
+   "metal_cluster": 112,
+   "druglike": 73,
+   "cofactor": 91,
+   "glycan": 8,
+   "NA": 10
+  },
+  "strata": {
+   "druglike": {
+    "n_correct": 73,
+    "pair_tm07": 0.644,
+    "pair_tm05": 0.973,
+    "target_case_excluded": 0.986
+   },
+   "non-druglike": {
+    "n_correct": 221,
+    "pair_tm07": 0.466,
+    "pair_tm05": 0.566,
+    "target_case_excluded": 0.62
+   }
+  }
+ },
+ "B s17 v5": {
+  "n_correct": 229,
+  "classes": {
+   "metal_cluster": 151,
+   "cofactor": 45,
+   "druglike": 25,
+   "NA": 8
+  },
+  "strata": {
+   "druglike": {
+    "n_correct": 25,
+    "pair_tm07": 0.32,
+    "pair_tm05": 0.36,
+    "target_case_excluded": 0.48
+   },
+   "non-druglike": {
+    "n_correct": 204,
+    "pair_tm07": 0.054,
+    "pair_tm05": 0.127,
+    "target_case_excluded": 0.255
+   }
+  }
+ }
+}
