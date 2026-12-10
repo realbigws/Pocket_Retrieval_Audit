@@ -1,0 +1,15 @@
+cff-version: 1.2.0
+title: "Near-duplicate answers decide top-1 leaderboards in pocket retrieval: a three-representation audit"
+message: "If you use this code or data, please cite the manuscript."
+authors:
+  - family-names: "Wang"
+    given-names: "Sheng"
+version: "v3"
+date-released: "2026-12-08"
+license: MIT
+repository-code: "https://gitee.com/realbigws/pocket-retrieval"
+keywords:
+  - protein pocket
+  - similarity retrieval
+  - benchmark leakage
+  - reproducibility

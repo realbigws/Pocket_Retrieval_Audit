@@ -1,0 +1,6 @@
+Data and documentation license: Creative Commons Attribution 4.0 International
+(CC BY 4.0), https://creativecommons.org/licenses/by/4.0/
+
+This applies to the files under supplementary_data/, data/, manuscript/ and docs/
+(splits, benchmark cards, per-query metrics, statistical tables, figures and text).
+Code under code/ is MIT-licensed; see LICENSE.
