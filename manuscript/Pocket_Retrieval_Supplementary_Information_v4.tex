@@ -596,6 +596,9 @@ SD14 & membership test & per-chain UniRef50 membership (strict/loose), pocket st
 \noindent\textbf{Statement.} The structure--ligand-controlled split is derived from a given test set and is therefore test-set dependent. What is provided is the
 procedure, the hit tables and the thresholds, not a ``fixed unbiased dataset''. The membership-level
 UniRef50 search is reported in SI Note S11 and SD14.
+The analysis code is available at \url{https://github.com/realbigws/Pocket_Retrieval_Audit}.
+The same package is archived at Zenodo under \url{https://doi.org/10.5281/zenodo.25030929}; files
+are restricted until publication, and an access link is available to editors and reviewers.
 
 % =====================================================================
 \begin{table}[t]
@@ -642,10 +645,6 @@ cross-fold holdout & \textbf{after} & 662 & 0.076 & 0.190 & \textbf{0.079} & 0.1
 \bottomrule
 \end{tabular}
 \end{table}
-
-The analysis code is available at \url{https://github.com/realbigws/Pocket_Retrieval_Audit}.
-The same package is archived at Zenodo under \url{https://doi.org/10.5281/zenodo.25030929}; files
-are restricted until publication, and an access link is available to editors and reviewers.
 
 \section*{Supplementary Tables}
 \addcontentsline{toc}{section}{Supplementary Tables}
@@ -970,7 +969,6 @@ script & role & input $\to$ output (runtime) \\
 \texttt{b\_datloss\_control.py} & size-matched retraining control for PointNet & data + splits $\to$ JSON (3 min GPU) \\
 \texttt{b\_datloss\_control\_draws.py} & size-matched control over ten independent deletion draws & data + splits $\to$ JSON (30 min GPU) \\
 \texttt{pair\_level\_paired.py} & paired denominators for 51\% vs 8--14\% & embeddings + TM $\to$ JSON (5 min GPU) \\
-\texttt{b\_datloss\_control\_draws.py} & ten random-deletion draws for the PointNet control & data + splits $\to$ JSON (20 min GPU) \\
 \bottomrule
 \end{longtable}
 \normalsize

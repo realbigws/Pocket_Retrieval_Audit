@@ -3,7 +3,7 @@
 ## Contents
 
 - `Pocket_Retrieval_Manuscript_v4.tex` / `.pdf`: main manuscript (17 pages).
-- `Pocket_Retrieval_Supplementary_Information_v4.tex` / `.pdf`: Supplementary Information (20 pages).
+- `Pocket_Retrieval_Supplementary_Information_v4.tex` / `.pdf`: Supplementary Information (21 pages).
 - `figs/`: main and supplementary figures referenced by the TeX sources.
 - `editable/`: editable SVG source, high-resolution PNG preview and standalone PDF of Figure 1.
 - `supplementary_data/`: Supplementary Data SD1–SD14 (83 files, ~7.1 MB), including
@@ -33,14 +33,15 @@ in `reproduce_config.json` or with `--project-root`. See
 - Abstract reports the supervised 3D encoder as 0.180 → 0.153 (library change only) and
   0.170 after retraining, matching Results and Table 2.
 - Supplementary Data replaced with the complete repository version (81 files, SD12 = 37
-  scripts, SD13 verified 80/80); the earlier copy was stale (64 files, 25 scripts).
+  scripts, SD13 verified 82/82); the earlier copy was stale (64 files, 25 scripts).
 - Single-entry reproduction added (`reproduce_all.py` + `reproduce_config.json`), and the
   SI code inventory now lists all 37 scripts.
 
-## Remaining before upload
+## Data and DOI
 
-- Zenodo DOI: the Data and code availability statement carries the placeholder
-  `(DOI: to be assigned)`; replace it once the record exists.
+- Analysis code: https://github.com/realbigws/Pocket_Retrieval_Audit
+- Data archive (concept DOI, always resolves to the latest version):
+  https://doi.org/10.5281/zenodo.25030929 (files restricted until publication).
 - Journal-specific items (cover letter, reporting summary) are not included.
 
 ## Compilation
