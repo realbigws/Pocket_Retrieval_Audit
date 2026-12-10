@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
 """目标侧 ppl：对每个 query 的 v5 top-1 目标口袋的链补算 ppl。"""
-import json, os, sys
+import json
+import os, sys
 from collections import defaultdict
 import numpy as np
-R='/ssdcache/kimi-local/dev/ps2_runs/ps2_surpass_20261104/pocket_search'
-DS='/ssdcache/kimi-local/dev/work/ps2_dataset_v2_polymer/train'
+R=os.environ.get('PROJECT', os.getcwd())
+DS=os.environ.get('DATA_ROOT', os.path.join(os.getcwd(), 'data'))
 AA3={'ALA':'A','ARG':'R','ASN':'N','ASP':'D','CYS':'C','GLN':'Q','GLU':'E','GLY':'G','HIS':'H','ILE':'I','LEU':'L','LYS':'K','MET':'M','PHE':'F','PRO':'P','SER':'S','THR':'T','TRP':'W','TYR':'Y','VAL':'V','MSE':'M','SEC':'U','PYL':'O'}
 os.environ.setdefault('CUDA_VISIBLE_DEVICES','1')
 meta=json.load(open(f'{R}/data10k_geo2/pockets_meta.json'))['meta']

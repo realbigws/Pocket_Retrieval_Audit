@@ -118,7 +118,7 @@
  "md5": {
   "split": "3a5f2c87b320c5cb55cbfd331510ca28"
  },
- "hits": "/tmp/all02.tsv",
+ "hits": "all02.tsv",
  "units": "domain_split/pocket_domain_units.json",
  "struct": {
   "0.5": {

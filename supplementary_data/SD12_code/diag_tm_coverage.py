@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """TM-map coverage for correct answers of unsup C, B(seed17), supervised C; plus positive-pair counts v5 vs v6."""
-import json, os, numpy as np
+import json
+import os, numpy as np
 from collections import Counter, defaultdict
 import torch
 os.environ.setdefault('CUDA_VISIBLE_DEVICES','1')

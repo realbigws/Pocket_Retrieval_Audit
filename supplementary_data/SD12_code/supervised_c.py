@@ -3,7 +3,8 @@
 
 Tests whether the 3D-vs-sequence reversal is a modality effect or a supervision effect.
 """
-import json,sys,numpy as np
+import json
+import os,sys,numpy as np
 from collections import Counter
 import torch, torch.nn as nn, torch.nn.functional as F
 R='.'

@@ -94,7 +94,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--perq', required=True)
     ap.add_argument('--tm', required=True)
-    ap.add_argument('--hits', default='/tmp/all02.tsv')
+    ap.add_argument('--hits', default='all02.tsv')
     ap.add_argument('--data', default='../data10k_geo2')
     ap.add_argument('--split', required=True)
     ap.add_argument('--out', default='')

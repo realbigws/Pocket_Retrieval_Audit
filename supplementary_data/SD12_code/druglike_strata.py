@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Subset analysis: druglike-only vs other ligand classes."""
-import json,numpy as np
+import json
+import os,numpy as np
 from collections import Counter,defaultdict
 meta=json.load(open('data10k_geo2/pockets_meta.json'))['meta']
 cls=np.array([m.get('cls') or 'NA' for m in meta])

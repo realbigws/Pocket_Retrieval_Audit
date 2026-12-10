@@ -4,7 +4,8 @@
 A TOUGH chain `1lkxD` is "overlapping" if case 1lkx is a B train/val case AND chain D is one of the
 chains of that case in the corpus. Pairs with either endpoint in that set are dropped and the AUCs recomputed.
 """
-import json, sys, numpy as np
+import json
+import os, sys, numpy as np
 sys.path.insert(0, '.'); sys.path.insert(0, 'domain_split')
 import descriptor_eval as DE
 from eval_v3_cross import l2n

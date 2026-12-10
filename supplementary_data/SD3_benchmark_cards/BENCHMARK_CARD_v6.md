@@ -2,7 +2,7 @@
 
 - 数据：`data10k_geo2`（14662 个口袋 / 6000 个 case）
 - 切分：`domain_split/split_v6.json`（md5 `3a5f2c87b320c5cb55cbfd331510ca28`）
-- 命中表：`/tmp/all02.tsv`；域注释：`domain_split/pocket_domain_units.json`
+- 命中表：`all02.tsv`；域注释：`domain_split/pocket_domain_units.json`
 
 ## A. 规模与组成
 
@@ -50,6 +50,6 @@
 ## C. 复现
 
 - split md5：`3a5f2c87b320c5cb55cbfd331510ca28`
-- 命中表：`/tmp/all02.tsv`（mmseqs easy-search，min-seq-id 0.2，-c 0.8，cov-mode 0）
+- 命中表：`all02.tsv`（mmseqs easy-search，min-seq-id 0.2，-c 0.8，cov-mode 0）
 - 生成：`make_splits_v5.py`（Pfam ∪ 两两命中边 → 并查集 → 80/10/10）
 - 体检：`bench/benchmark_card.py`（本文件）

@@ -24,8 +24,8 @@ near-duplicate reliance is a property of unsupervised retrieval, not of the sequ
 
 ```
 manuscript/                   TeX sources of the manuscript and SI (references embedded)
-supplementary_data/           SD1–SD14 (83 files; SD12 = 37 analysis scripts; SD13 = 82 checksums)
-reproduce_all.py              single entry point for all 37 analysis stages
+supplementary_data/           SD1–SD14 (82 files; SD12 = 37 analysis scripts; SD13 = 81 checksums)
+reproduce_all.py              single entry point for all 37 analysis stages (backend: supplementary_data/run_all.py)
 reproduce_config.json         paths for a full reproduction run
 REPRODUCE.sh                  convenience wrapper
 code/bench/                   audit and analysis scripts (cards, v6 split, dose, placebos, ppl, dual-half)
@@ -43,7 +43,7 @@ Figures and PDFs are not committed here; they ship with the submission/Zenodo pa
 ## Reproduce
 
 ```bash
-# verify the data package against SD13 (82/82), no GPU needed
+# verify the data package against SD13 (81/81), no GPU needed
 cd supplementary_data && python reproduce_all.py --check
 
 # list the 37 stages, what they need, and the dependency order

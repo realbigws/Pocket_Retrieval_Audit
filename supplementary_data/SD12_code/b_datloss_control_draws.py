@@ -5,13 +5,14 @@ the variance of the *deletion draw*, not just the training seed.
 Each draw: drop 238 random v5-train cases (same count removed by v6), retrain B (80 ep, ~60 s),
 evaluate R@1 on the v6 library.
 """
-import json, os, subprocess, sys
+import json
+import os, subprocess, sys
 import numpy as np
 import torch
 from collections import Counter
 
-R = '/ssdcache/kimi-local/dev/ps2_runs/ps2_surpass_20261104/pocket_search'
-PY = '/ssdcache/kimi-local/bioagent-main/tool/protenix/envs/protenix/bin/python'
+R = os.environ.get('PROJECT', os.getcwd())
+PY = os.environ.get('PY', 'python3')
 os.environ.setdefault('CUDA_VISIBLE_DEVICES', '0')
 os.chdir(R)
 sys.path.insert(0, R); sys.path.insert(0, f'{R}/domain_split')
@@ -42,6 +43,7 @@ def r1(ckpt):
     return float((ccd[q] == ccd[db[top]]).mean())
 
 res = []
+os.makedirs(os.path.join(R, 'bench'), exist_ok=True)
 for draw in range(1, 11):
     rng = np.random.default_rng(2000 + draw)
     drop = set(rng.choice(tr5, 238, replace=False).tolist())
@@ -53,7 +55,7 @@ for draw in range(1, 11):
     out = f'runs_b_ctrl238_d{draw}_s17'
     cmd = [PY, '-u', 'train_pointnet.py', '--data', 'data10k_geo2', '--out', out, '--split', sp,
            '--epochs', '80', '--seed', '17', '--gpu', '0']
-    rc = subprocess.call(cmd, stdout=open(f'/tmp/ctrl_draw{draw}.log', 'w'), stderr=subprocess.STDOUT)
+    rc = subprocess.call(cmd, stdout=open(os.path.join(R, 'bench', f'ctrl_draw{draw}.log'), 'w'), stderr=subprocess.STDOUT)
     if rc != 0:
         print(f'draw {draw}: train rc={rc}', flush=True); continue
     v = r1(f'{out}/pointnet.pt')

@@ -4,7 +4,8 @@
 Compares unsupervised C with supervised C (seed 17) so that the 51% vs 8-14% claim
 is not confounded by which query classes each method solves.
 """
-import json, os, numpy as np
+import json
+import os, numpy as np
 from collections import Counter, defaultdict
 import torch, torch.nn as nn, torch.nn.functional as F
 

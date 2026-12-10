@@ -22,7 +22,7 @@ from collections import Counter, defaultdict
 
 import numpy as np
 
-ROOT = '/ssdcache/kimi-local/dev/ps2_runs/ps2_surpass_20261104/pocket_search'
+ROOT = os.environ.get('PROJECT', os.getcwd())
 sys.path.insert(0, ROOT)
 sys.path.insert(0, f'{ROOT}/domain_split')
 import descriptor_eval as DE  # noqa: E402

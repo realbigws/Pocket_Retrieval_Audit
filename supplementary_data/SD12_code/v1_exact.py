@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """V1：精确的 1→0 / 0→1 计数（同一模型，只改库；不含重训）。"""
-import json,os,sys
+import json
+import os,os,sys
 import numpy as np
 from collections import Counter
-R='/ssdcache/kimi-local/dev/ps2_runs/ps2_surpass_20261104/pocket_search'
+R=os.environ.get('PROJECT', os.getcwd())
 sys.path.insert(0,R); sys.path.insert(0,f'{R}/domain_split')
 import descriptor_eval as DE
 from eval_v3_cross import l2n

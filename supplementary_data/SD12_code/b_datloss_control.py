@@ -16,8 +16,8 @@ import argparse, json, os, subprocess, sys
 import numpy as np
 import torch
 
-R = '/ssdcache/kimi-local/dev/ps2_runs/ps2_surpass_20261104/pocket_search'
-PY = '/ssdcache/kimi-local/bioagent-main/tool/protenix/envs/protenix/bin/python'
+R = os.environ.get('PROJECT', os.getcwd())
+PY = os.environ.get('PY', 'python3')
 ap = argparse.ArgumentParser()
 ap.add_argument('cmd', choices=['train', 'eval'])
 ap.add_argument('--seed', type=int, default=17)

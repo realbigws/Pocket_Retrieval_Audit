@@ -6,7 +6,8 @@ Decomposes the supervised-C drop into
   (b) training shift: head retrained on v6's train/val, evaluated on the v6 library,
 plus diagnostics: same-CCD candidates lost, pair_tm coverage, mask TM>=0.7, druglike R@1.
 """
-import json, os, sys, numpy as np
+import json
+import os, sys, numpy as np
 from collections import Counter, defaultdict
 import torch, torch.nn as nn, torch.nn.functional as F
 

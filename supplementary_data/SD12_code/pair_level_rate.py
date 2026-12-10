@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Pair-level conditional rate: among correct top-1, fraction whose target is a near-duplicate OF THAT QUERY."""
-import json,sys,numpy as np
+import json
+import os,sys,numpy as np
 from collections import defaultdict,Counter
 import torch
 sys.path.insert(0,'.'); sys.path.insert(0,'domain_split')

@@ -10,7 +10,7 @@
 
 用法：
   python bench/benchmark_card.py --data ../data10k_geo2 \
-      --split domain_split/split_v5.json --hits /tmp/all02.tsv \
+      --split domain_split/split_v5.json --hits all02.tsv \
       --units domain_split/pocket_domain_units.json --out BENCHMARK_CARD_v5.md
 """
 import argparse
@@ -34,7 +34,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--data', default='../data10k_geo2')
     ap.add_argument('--split', default='domain_split/split_v5.json')
-    ap.add_argument('--hits', default='/tmp/all02.tsv')
+    ap.add_argument('--hits', default='all02.tsv')
     ap.add_argument('--units', default='domain_split/pocket_domain_units.json')
     ap.add_argument('--struct-hits', default='', help='Foldseek m8（query=test 链, target=库链）；给了就加结构通道')
     ap.add_argument('--out', default='')

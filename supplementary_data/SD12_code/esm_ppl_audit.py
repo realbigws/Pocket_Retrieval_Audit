@@ -26,8 +26,8 @@ from collections import defaultdict
 
 import numpy as np
 
-ROOT = '/ssdcache/kimi-local/dev/ps2_runs/ps2_surpass_20261104/pocket_search'
-DS = '/ssdcache/kimi-local/dev/work/ps2_dataset_v2_polymer/train'
+ROOT = os.environ.get('PROJECT', os.getcwd())
+DS = os.environ.get('DATA_ROOT', os.path.join(os.getcwd(), 'data'))
 AA3 = {'ALA': 'A', 'ARG': 'R', 'ASN': 'N', 'ASP': 'D', 'CYS': 'C', 'GLN': 'Q', 'GLU': 'E',
        'GLY': 'G', 'HIS': 'H', 'ILE': 'I', 'LEU': 'L', 'LYS': 'K', 'MET': 'M', 'PHE': 'F',
        'PRO': 'P', 'SER': 'S', 'THR': 'T', 'TRP': 'W', 'TYR': 'Y', 'VAL': 'V', 'MSE': 'M',

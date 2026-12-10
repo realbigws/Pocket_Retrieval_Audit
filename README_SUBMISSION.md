@@ -6,15 +6,14 @@
 - `Pocket_Retrieval_Supplementary_Information_v4.tex` / `.pdf`: Supplementary Information (21 pages).
 - `figs/`: main and supplementary figures referenced by the TeX sources.
 - `editable/`: editable SVG source, high-resolution PNG preview and standalone PDF of Figure 1.
-- `supplementary_data/`: Supplementary Data SD1–SD14 (83 files, ~7.1 MB), including
-  `reproduce_all.py`, the single entry point for all 37 analysis scripts.
+- `supplementary_data/`: Supplementary Data SD1–SD14 (82 files, ~7.1 MB), with `run_all.py` as the
+  workflow backend and `reproduce_all.py` as the front end.
 
 ## Reproduction
 
 ```bash
-cd supplementary_data
-python reproduce_all.py --check      # verify the archive against SD13 (82/82)
-python reproduce_all.py --list       # 37 stages, with GPU requirements
+python reproduce_all.py --check      # verify the archive against SD13 (81/81)
+python reproduce_all.py --list       # 37 analysis scripts, 52 scheduled tasks
 python reproduce_all.py --plan       # what is missing for a full run
 python reproduce_all.py --run all    # dependency order, logs in reproduce_out/logs/
 ```
@@ -32,10 +31,10 @@ in `reproduce_config.json` or with `--project-root`. See
 - Data and code availability names Supplementary Data SD1–SD14.
 - Abstract reports the supervised 3D encoder as 0.180 → 0.153 (library change only) and
   0.170 after retraining, matching Results and Table 2.
-- Supplementary Data replaced with the complete repository version (81 files, SD12 = 37
-  scripts, SD13 verified 82/82); the earlier copy was stale (64 files, 25 scripts).
-- Single-entry reproduction added (`reproduce_all.py` + `reproduce_config.json`), and the
-  SI code inventory now lists all 37 scripts.
+- Supplementary Data is the complete repository version (82 files, SD12 = 37 scripts,
+  SD13 verified 81/81), with `run_all.py` as the backend.
+- Single-entry reproduction (`reproduce_all.py` front end, `supplementary_data/run_all.py`
+  backend, `reproduce_config.json`), identical in the full package and in the SD-only zip.
 
 ## Data and DOI
 

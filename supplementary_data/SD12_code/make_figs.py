@@ -1,64 +1,32 @@
 #!/usr/bin/env python3
 """生成论文 Figure 1（流程）与 Figure 2（泄漏证据）的草图。
 
-输出：wangsheng-docs/figs/fig1_workflow.png、fig2_leakage.png
+输出：figs/fig1_workflow.png、fig2_leakage.png
 数据：STRATIFY_v3.json（v3 记忆效应）、leak_dose_split.json（剂量分箱）、日志中的主表数字。
 """
 import json
 import os
+import shutil
 
 import matplotlib
 matplotlib.use('Agg')
 import matplotlib.pyplot as plt
 import numpy as np
-from matplotlib.patches import FancyBboxPatch, FancyArrowPatch
 
-HERE = '/ssdcache/kimi-local/dev/ps2_runs/ps2_surpass_20261104/pocket_search'
-OUT = '/ssdcache/kimi-local/wangsheng-docs/figs'
+HERE = os.environ.get('PROJECT', os.getcwd())
+OUT = os.environ.get('FIG_OUT', os.path.join(HERE, 'figs'))
 os.makedirs(OUT, exist_ok=True)
 plt.rcParams.update({'font.size': 9, 'font.family': 'DejaVu Sans'})
 
 
 def fig1():
-    fig, ax = plt.subplots(figsize=(11.5, 4.4))
-    ax.set_xlim(0, 10)
-    ax.set_ylim(0, 4.2)
-    ax.axis('off')
-
-    def box(x, y, w, h, text, fc='#eef3fb', ec='#4a6fa5'):
-        p = FancyBboxPatch((x, y), w, h, boxstyle='round,pad=0.06,rounding_size=0.08',
-                           fc=fc, ec=ec, lw=1.2)
-        ax.add_patch(p)
-        ax.text(x + w / 2, y + h / 2, text, ha='center', va='center', fontsize=7.6, wrap=True)
-
-    def arrow(x1, y1, x2, y2):
-        ax.add_patch(FancyArrowPatch((x1, y1), (x2, y2), arrowstyle='-|>',
-                                     mutation_scale=12, lw=1.1, color='#333'))
-
-    box(0.15, 2.6, 1.7, 1.0, 'Corpus\n6,000 cases\n14,662 pockets')
-    box(2.15, 2.6, 1.7, 1.0, 'Pocket definition\nligand 6.5 Å\nall atoms')
-    box(4.15, 2.6, 2.0, 1.0, 'Three-channel audit\nsequence (mmseqs)\nstructure (Foldseek TM)\nligand (CCD/Tanimoto)')
-    box(6.55, 2.6, 1.6, 1.0, 'Split v5\npairwise union-find\n0/2,061 ≥20%')
-    box(8.45, 2.6, 1.4, 1.0, 'Structure–ligand control\n→ v6 / excluded')
-    arrow(1.85, 3.1, 2.15, 3.1)
-    arrow(3.85, 3.1, 4.15, 3.1)
-    arrow(6.15, 3.1, 6.55, 3.1)
-    arrow(8.15, 3.1, 8.45, 3.1)
-
-    box(0.15, 0.9, 2.2, 1.0, 'Library = train ∪ val\n(excluded removed)\nQueries = test', fc='#f7f7ef', ec='#8a7b45')
-    box(2.75, 0.9, 2.5, 1.0, 'Two rulers\nR@1 × AUC/mAP/nDCG\naggregate × macro-class', fc='#f7f7ef', ec='#8a7b45')
-    box(5.55, 0.9, 2.0, 1.0, 'Masks\ncrossunit / crossfold\nstructural mask', fc='#f7f7ef', ec='#8a7b45')
-    box(7.85, 0.9, 1.95, 1.0, 'Release\nbenchmark card\nmd5 + commands', fc='#e9f5ea', ec='#4f8a55')
-    arrow(5.3, 2.6, 1.25, 1.92)
-    arrow(2.37, 1.4, 2.73, 1.4)
-    arrow(5.27, 1.4, 5.53, 1.4)
-    arrow(7.57, 1.4, 7.83, 1.4)
-    arrow(9.15, 2.6, 8.85, 1.92)
-
-    fig.tight_layout()
-    for ext in ('png', 'pdf', 'svg'):
-        fig.savefig(f'{OUT}/fig1_workflow.{ext}', dpi=200, bbox_inches='tight', pad_inches=0.12)
-    plt.close(fig)
+    """Copy the reviewed, editable Figure 1 rather than regenerating the legacy layout."""
+    src_dir = os.environ.get('FIG1_SOURCE_DIR', os.path.join(os.path.dirname(HERE), 'editable'))
+    for ext in ('svg', 'pdf', 'png'):
+        src = os.path.join(src_dir, f'Figure1_Workflow.{ext}')
+        if not os.path.exists(src):
+            raise FileNotFoundError(f'Reviewed Figure 1 source is missing: {src}')
+        shutil.copyfile(src, os.path.join(OUT, f'fig1_workflow.{ext}') )
 
 
 def _err(p, n):
@@ -93,7 +61,7 @@ def fig2():
     ax = axes[0]
     bins = v3['by_ident']
     xs = [(b['lo'] + b['hi']) / 2 for b in bins]
-    for m, c, lab in (('B', '#1f4e79', '3D encoder (B)'), ('C', '#c0504d', 'sequence (C)')):
+    for m, c, lab in (('B', '#1f4e79', 'PointNet'), ('C', '#c0504d', 'ESM-2')):
         ys = [b[f'{m}_R1'] for b in bins]
         es = [_err(y, b['n']) for y, b in zip(ys, bins)]
         ax.errorbar(xs, ys, yerr=es, fmt='o-', color=c, label=lab, capsize=2, elinewidth=.8)
@@ -101,7 +69,7 @@ def fig2():
         ax.text(x, 0.015, f"n={b['n']}", rotation=90, fontsize=5.6, color='#555', ha='center')
     ax.set_xlabel('max sequence identity to library')
     ax.set_ylabel('R@1 (same-CCD)')
-    ax.set_title('(a) Old split: memory effect', fontsize=9)
+    ax.set_title('(a) Pfam family-level split', fontsize=9, pad=12)
     ax.legend(fontsize=7.5, frameon=False)
     ax.grid(alpha=.25)
     ax.set_ylim(0, 0.85)
@@ -116,12 +84,12 @@ def fig2():
         ys = [x[key] for x in b]
         es = [_err(y, x['n']) for y, x in zip(ys, b)]
         ax.bar(xg + off * w, ys, w, yerr=es, capsize=1.5, error_kw={'lw': .7}, color=col,
-               label=dict(C5='C, v5', C6='C, v6', B5='B, v5', B6='B, v6')[key], **kw)
+               label=dict(C5='before', C6='after', B5='before', B6='after')[key], **kw)
     ax.set_xticks(xg)
     ax.set_xticklabels([f"{x['lo']:.1f}–{x['hi']:.1f}\n(n={x['n']})" for x in b], fontsize=7.5)
-    ax.set_xlabel('residual structural leak (max TM, same CCD)')
+    ax.set_xlabel('maximum TM to a same-CCD library pocket')
     ax.set_ylabel('R@1')
-    ax.set_title('(b) Dose–response within queries (split)', fontsize=9)
+    ax.set_title('(b) R@1 by residual structural similarity', fontsize=9, pad=12)
     ax.legend(fontsize=6.5, frameon=False, ncol=2)
     ax.grid(alpha=.2, axis='y')
     ax.set_ylim(0, 0.6)
@@ -137,39 +105,39 @@ def fig2():
         ax.plot([i + .08], [b5], 'o', color='#1f4e79', alpha=.45)
         ax.plot([i + .08], [b6], 'o', color='#1f4e79')
     ax.axhline(.079, ls=':', color='#8b2f2b', lw=1, alpha=.7)
-    ax.set_xticks([0, 1]); ax.set_xticklabels(['split\n(1,263)', 'crossfold\n(662)'])
+    ax.set_xticks([0, 1]); ax.set_xticklabels(['primary split\n(1,263)', 'cross-fold holdout\n(662)'])
     ax.set_ylabel('R@1')
-    ax.set_title('(c) C converges to a floor; B stable', fontsize=9)
-    ax.text(1.45, .086, 'floor ≈ .08', color='#8b2f2b', fontsize=7)
+    ax.set_title('(c) Effect of structure–ligand control on ESM-2', fontsize=9, pad=12)
+    ax.text(1.45, .086, 'R@1 ≈ .08', color='#8b2f2b', fontsize=7)
     ax.set_xlim(-.5, 1.6)
     ax.grid(alpha=.25)
     ax.set_ylim(0, .32)
-    ax.plot([], [], 'o-', color='#c0504d', label='C'); ax.plot([], [], 'o-', color='#1f4e79', label='B')
+    ax.plot([], [], 'o-', color='#c0504d', label='ESM-2'); ax.plot([], [], 'o-', color='#1f4e79', label='PointNet')
     ax.legend(fontsize=7.5, frameon=False, loc='upper right')
 
     # (d) C after each control, by query scope
     ax = axes[3]
-    settings = ['mask 0.7', 'mask 0.5', 'v6']
-    scopes = [('split', [.134, .093, .080], '#c0504d'),
-              ('crossunit', [.140, .100, .086], '#d98b7a'),
-              ('crossfold', [.102, .080, .079], '#8b2f2b')]
+    settings = ['TM≥0.7 mask', 'TM≥0.5 mask', 'complex exclusion']
+    scopes = [('primary', [.134, .093, .080], '#c0504d'),
+              ('domain/chain', [.140, .100, .086], '#d98b7a'),
+              ('cross-fold', [.102, .080, .079], '#8b2f2b')]
     xg = np.arange(len(settings))
     w = 0.26
-    nmap = {'split': n_split[1:], 'crossunit': n_cu[1:], 'crossfold': n_cf[1:]}
+    nmap = {'primary': n_split[1:], 'domain/chain': n_cu[1:], 'cross-fold': n_cf[1:]}
     for k, (name, vals, col) in enumerate(scopes):
         ns = nmap[name]
         ax.bar(xg + (k - 1) * w, vals, w, color=col, label=name,
                yerr=[_err(v, n) for v, n in zip(vals, ns)], capsize=1.5,
                error_kw={'lw': .7})
     ax.axhline(.085, ls=':', color='gray', lw=1)
-    ax.text(2.35, .09, 'floor ≈ .08', color='gray', fontsize=7)
+    ax.text(2.35, .09, 'R@1 ≈ .08', color='gray', fontsize=7)
     ax.set_xticks(xg); ax.set_xticklabels(settings, fontsize=8)
-    ax.set_ylabel('R@1 (sequence encoder C)')
-    ax.set_title('(d) Floor is scope- and control-independent', fontsize=9)
+    ax.set_ylabel('R@1 (ESM-2)')
+    ax.set_title('(d) ESM-2 R@1 across evaluation settings', fontsize=9, pad=12)
     ax.set_ylim(0, 0.35)
     ax.grid(alpha=.2, axis='y')
     ax.legend(fontsize=6.5, frameon=False, loc='upper right')
-    ax.text(-.45, .30, 'B stays .165–.190 in all 9 settings', fontsize=6.5, color='#1f4e79')
+    ax.text(-.45, .30, 'PointNet: .165–.190 across settings', fontsize=6.5, color='#1f4e79')
 
     fig.tight_layout()
     for ext in ('png', 'pdf', 'svg'):
@@ -183,9 +151,9 @@ def fig3():
     # (a) TOUGH-M1 AUC under two pocket constructions
     ax = axes[0]
     # full official list, target-cluster bootstrap 95% CIs
-    atom = [('C', .7733, .7623, .7837, '#c0504d'), ('A', .7325, .7219, .7417, '#6b8fb5'),
-            ('B', .6080, .5985, .6190, '#1f4e79'), ('comp', .6953, .6876, .7039, '#999'),
-            ('natom', .5588, .5503, .5701, '#bbb')]
+    atom = [('ESM-2', .7733, .7623, .7837, '#c0504d'), ('Hist.', .7325, .7219, .7417, '#6b8fb5'),
+            ('PointNet', .6080, .5985, .6190, '#1f4e79'), ('composition', .6953, .6876, .7039, '#999'),
+            ('size', .5588, .5503, .5701, '#bbb')]
     xs = np.arange(len(atom))
     vals = [v for _, v, _, _, _ in atom]
     err = [[v - lo for _, v, lo, _, _ in atom], [hi - v for _, v, _, hi, _ in atom]]
@@ -194,12 +162,12 @@ def fig3():
     ax.set_xticks(xs); ax.set_xticklabels([k for k, *_ in atom], fontsize=7.5)
     ax.set_ylim(0.4, 0.85); ax.set_ylabel('AUC'); ax.grid(alpha=.2, axis='y')
     ax.axhline(.5588, ls=':', color='gray', lw=1)
-    ax.set_title('(a) TOUGH-M1, full list (1,051,677 pairs)', fontsize=9)
+    ax.set_title('(a) TOUGH-M1, full list (1,051,677 pairs)', fontsize=9, pad=12)
     # subsample and residue-level values are quoted in the caption/Table 3, not inside the panel
 
     # (b) ligand-transfer error vs trivial baseline
     ax = axes[1]
-    names = ['holo oracle\n(centroid)', 'rigid ICP', 'non-rigid\n(chem)', 'non-rigid\n(shuffled)', 'fpocket\ncentroid']
+    names = ['holo reference\n(centroid)', 'rigid ICP', 'non-rigid\n(chem)', 'non-rigid\n(shuffled)', 'fpocket\ncentroid']
     vals = [1.79, 2.19, 2.38, 2.27, 3.16]
     cols = ['#4f8a55', '#c0504d', '#8b2f2b', '#d9a3a0', '#999']
     xs = np.arange(len(names))
@@ -207,7 +175,7 @@ def fig3():
     ax.set_xticks(xs); ax.set_xticklabels(names, fontsize=6.8)
     ax.set_ylabel('ligand-centre error (Å)'); ax.set_ylim(0, 3.6)
     ax.axhline(1.79, ls=':', color='#4f8a55', lw=1)
-    ax.set_title('(b) Transfer loses to a holo-pocket oracle', fontsize=9)
+    ax.set_title('(b) Ligand transfer compared with reference points', fontsize=9, pad=12)
     ax.grid(alpha=.2, axis='y')
 
     # (c) correspondence feasibility
@@ -223,8 +191,8 @@ def fig3():
     ax.set_title('(c) Cross-fold correspondence is rare', fontsize=9)
     ax.grid(alpha=.2, axis='y')
 
-    fig.tight_layout()
-    fig.subplots_adjust(left=0.07, right=0.995, wspace=0.30)
+    fig.tight_layout(rect=(0.07, 0.04, 0.995, 0.88))
+    fig.subplots_adjust(wspace=0.30)
     for ext in ('png', 'pdf', 'svg'):
         fig.savefig(f'{OUT}/fig3_external_downstream.{ext}', dpi=200, bbox_inches='tight', pad_inches=0.18)
     plt.close(fig)

@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """R8：B 的三个 seed 在 v5/v6 库上的 R@1 与条件率。"""
-import json,sys,numpy as np
+import json
+import os,sys,numpy as np
 from collections import Counter
 import torch
 sys.path.insert(0,'.'); sys.path.insert(0,'domain_split')

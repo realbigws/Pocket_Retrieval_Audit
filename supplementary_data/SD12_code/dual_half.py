@@ -17,18 +17,19 @@ E(H) = {case(t) : ∃ query q∈H, target t∈v5 库, ccd 相同且 TM(chain(q),
 """
 import argparse
 import json
+import os
 import sys
 from collections import defaultdict
 
 import numpy as np
 
 HERE = sys.path[0] if sys.path[0].endswith('bench') else None
-sys.path.insert(0, '/ssdcache/kimi-local/dev/ps2_runs/ps2_surpass_20261104/pocket_search')
-sys.path.insert(0, '/ssdcache/kimi-local/dev/ps2_runs/ps2_surpass_20261104/pocket_search/domain_split')
+sys.path.insert(0, os.environ.get('PROJECT', os.getcwd()))
+sys.path.insert(0, os.path.join(os.environ.get('PROJECT', os.getcwd()), 'domain_split'))
 import descriptor_eval as DE          # noqa: E402
 from eval_v3_cross import l2n          # noqa: E402  (eval_v2 re-exports)
 
-ROOT = '/ssdcache/kimi-local/dev/ps2_runs/ps2_surpass_20261104/pocket_search'
+ROOT = os.environ.get('PROJECT', os.getcwd())
 THR = 0.7
 SEED = 17
 NB = 2000

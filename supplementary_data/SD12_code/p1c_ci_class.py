@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
 """P2 + P4：query-ppl 分层里的 C−B 配对 CI；length×ppl 格的配体类构成与类内 ΔC。"""
 import json
+import os
 import numpy as np
 from collections import Counter
 
-R='/ssdcache/kimi-local/dev/ps2_runs/ps2_surpass_20261104/pocket_search'
+R=os.environ.get('PROJECT', os.getcwd())
 meta=json.load(open(f'{R}/data10k_geo2/pockets_meta.json'))['meta']
 ppl=json.load(open(f'{R}/bench/esm_ppl_chains.json'))
 case=np.array([m['case'] for m in meta]); cls=np.array([m.get('cls','NA') for m in meta])
